@@ -1,4 +1,5 @@
 Bundled reusable agents live in subdirectories of this package.
 
-The package currently ships no bundled reusable agents. This file keeps the
-embedded filesystem root readable without embedding Go source files.
+The package ships `productize-operator`, the first-stop agent for routing
+Productize work through project adoption, PRD, TechSpec, task execution, and
+review/fix workflows.

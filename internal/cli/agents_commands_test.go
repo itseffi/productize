@@ -18,6 +18,7 @@ import (
 	"github.com/itseffi/productize/internal/core/agents/mcpserver"
 	"github.com/itseffi/productize/internal/core/model"
 	coreRun "github.com/itseffi/productize/internal/core/run"
+	"github.com/itseffi/productize/internal/setup"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 )
@@ -249,6 +250,29 @@ func TestAgentsListShowsWorkspaceAndGlobalSources(t *testing.T) {
 		"workspace-reviewer",
 		"source: global",
 		"source: workspace",
+	} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("expected output to contain %q\noutput:\n%s", want, output)
+		}
+	}
+}
+
+func TestAgentsListShowsBundledOperatorAgentBeforeInstall(t *testing.T) {
+	homeDir := t.TempDir()
+	workspaceRoot := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	writeCLIWorkspaceConfig(t, workspaceRoot, "")
+	withWorkingDir(t, workspaceRoot)
+
+	output, err := executeRootCommand("agents", "list")
+	if err != nil {
+		t.Fatalf("execute agents list: %v\noutput:\n%s", err, output)
+	}
+	for _, want := range []string{
+		"setup-managed reusable agents: 1",
+		"productize-operator",
+		"source: bundled",
+		"status: missing",
 	} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("expected output to contain %q\noutput:\n%s", want, output)
@@ -504,13 +528,26 @@ func TestBuildInspectAgentReportAndListHelpers(t *testing.T) {
 	}
 
 	var listOutput bytes.Buffer
-	if err := writeAgentsListText(&listOutput, catalog); err != nil {
+	if err := writeAgentsListText(&listOutput, catalog, []bundledReusableAgentListItem{
+		{
+			Agent: setup.ReusableAgent{
+				Name:        "productize-operator",
+				Description: "Routes Productize work",
+			},
+			Scope:      setup.InstallScopeProject,
+			State:      setup.VerifyStateMissing,
+			TargetPath: "/workspace/.productize/agents/productize-operator",
+		},
+	}); err != nil {
 		t.Fatalf("write list output: %v", err)
 	}
 	for _, want := range []string{
 		"resolved reusable agents: 1",
 		"runtime: ide=codex model=gpt-5.5 reasoning=high access=default",
 		"mcp: 1 server(s): github",
+		"setup-managed reusable agents: 1",
+		"productize-operator",
+		"status: missing",
 		"invalid reusable agent definitions: 1",
 		"planner (global)",
 	} {
@@ -528,7 +565,7 @@ func TestBuildInspectAgentReportAndListHelpers(t *testing.T) {
 	}
 
 	var emptyListOutput bytes.Buffer
-	if err := writeAgentsListText(&emptyListOutput, reusableagents.Catalog{}); err != nil {
+	if err := writeAgentsListText(&emptyListOutput, reusableagents.Catalog{}, nil); err != nil {
 		t.Fatalf("write empty list output: %v", err)
 	}
 	if !strings.Contains(emptyListOutput.String(), "no reusable agents found") {

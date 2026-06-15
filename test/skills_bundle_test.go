@@ -173,6 +173,32 @@ func TestCreateTasksSkillDocumentsTaskTypeRegistryAndValidation(t *testing.T) {
 	}
 }
 
+func TestProductizeSkillDocumentsBuildOperatorRoute(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	skillPath := filepath.Join(root, "skills", "productize", "SKILL.md")
+	content, err := os.ReadFile(skillPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", skillPath, err)
+	}
+
+	required := []string{
+		"/productize build <request>",
+		"Route selected:",
+		"Project context read:",
+		"Missing artifacts:",
+		"Next command:",
+		"Approval needed:",
+		"productize init existing",
+	}
+	for _, snippet := range required {
+		if !strings.Contains(string(content), snippet) {
+			t.Fatalf("expected %s to include %q", skillPath, snippet)
+		}
+	}
+}
+
 func TestTaskDocsOmitLegacyTaskFrontmatterKeys(t *testing.T) {
 	t.Parallel()
 

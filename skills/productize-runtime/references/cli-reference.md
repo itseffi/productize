@@ -42,7 +42,7 @@ not invoke an AI model.
 
 ### `productize setup`
 
-Install core workflow skills into target agents plus any setup assets shipped by enabled extensions.
+Install the Productize skill catalog into explicitly selected target agents plus any setup assets shipped by enabled extensions.
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -50,17 +50,25 @@ Install core workflow skills into target agents plus any setup assets shipped by
 | `--skill`, `-s` | string[] | | Setup skill name to install (repeatable) |
 | `--global`, `-g` | bool | false | Install to user directory instead of project |
 | `--copy` | bool | false | Copy files instead of symlinking |
-| `--list`, `-l` | bool | false | List core skills and enabled extension assets without installing |
+| `--list`, `-l` | bool | false | List setup assets without installing |
+| `--doctor` | bool | false | Inspect setup targets and drift without installing |
+| `--format` | string | text | Output format for `--doctor`: text or json |
 | `--yes`, `-y` | bool | false | Skip confirmation prompts |
-| `--all` | bool | false | Install all skills to all agents without prompts |
+| `--all-agents` | bool | false | Install to every supported agent/editor destination |
+| `--all` | bool | false | Deprecated: setup installs all skills by default; also skips prompts only when an agent target is explicit |
 
 ```
 productize setup
 productize setup --list
+productize setup --doctor --agent codex --format json
 productize setup --agent codex --agent claude --skill create-prd --yes
-productize setup --all
+productize setup --all-agents --yes
 productize setup --agent cursor --global --copy --yes
 ```
+
+Non-interactive setup requires an explicit target via `--agent <name>` or
+`--all-agents` so Productize does not install into multiple agent directories
+without clear user intent.
 
 ### `productize upgrade`
 

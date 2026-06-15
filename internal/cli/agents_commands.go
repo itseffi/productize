@@ -12,6 +12,7 @@ import (
 
 	reusableagents "github.com/itseffi/productize/internal/core/agents"
 	"github.com/itseffi/productize/internal/core/agents/mcpserver"
+	"github.com/itseffi/productize/internal/setup"
 	"github.com/spf13/cobra"
 )
 
@@ -19,7 +20,9 @@ type reusableAgentRegistryFactory func() *reusableagents.Registry
 
 type agentsListCommandState struct {
 	simpleCommandBase
-	newRegistry reusableAgentRegistryFactory
+	newRegistry               reusableAgentRegistryFactory
+	listBundledReusableAgents func() ([]setup.ReusableAgent, error)
+	verifyReusableAgents      func(setup.ReusableAgentVerifyConfig) (setup.ReusableAgentVerifyResult, error)
 }
 
 type agentsInspectCommandState struct {
@@ -42,6 +45,13 @@ type inspectAgentReport struct {
 	Runtime         reusableagents.RuntimeDefaults
 	MCP             *reusableagents.MCPConfig
 	ValidationError error
+}
+
+type bundledReusableAgentListItem struct {
+	Agent      setup.ReusableAgent
+	Scope      setup.InstallScope
+	State      setup.VerifyState
+	TargetPath string
 }
 
 func newAgentsCommand() *cobra.Command {
@@ -68,7 +78,11 @@ Workspace agents live under .productize/agents/<name>/ and override same-name ag
 }
 
 func newAgentsListCommand() *cobra.Command {
-	state := &agentsListCommandState{newRegistry: func() *reusableagents.Registry { return reusableagents.New() }}
+	state := &agentsListCommandState{
+		newRegistry:               func() *reusableagents.Registry { return reusableagents.New() },
+		listBundledReusableAgents: setup.ListBundledReusableAgents,
+		verifyReusableAgents:      setup.VerifyReusableAgents,
+	}
 	return &cobra.Command{
 		Use:          "list",
 		Short:        "List resolved reusable agents",
@@ -131,7 +145,11 @@ func (s *agentsListCommandState) run(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return withExitCode(2, fmt.Errorf("discover reusable agents: %w", err))
 	}
-	if err := writeAgentsListText(cmd.OutOrStdout(), catalog); err != nil {
+	bundledAgents, err := s.bundledReusableAgentStatus()
+	if err != nil {
+		return withExitCode(2, fmt.Errorf("inspect bundled reusable agents: %w", err))
+	}
+	if err := writeAgentsListText(cmd.OutOrStdout(), catalog, bundledAgents); err != nil {
 		return withExitCode(2, fmt.Errorf("write agents list: %w", err))
 	}
 	return nil
@@ -142,6 +160,53 @@ func (s *agentsListCommandState) registry() *reusableagents.Registry {
 		return s.newRegistry()
 	}
 	return reusableagents.New()
+}
+
+func (s *agentsListCommandState) bundledReusableAgentStatus() ([]bundledReusableAgentListItem, error) {
+	listBundledReusableAgents := s.listBundledReusableAgents
+	if listBundledReusableAgents == nil {
+		listBundledReusableAgents = setup.ListBundledReusableAgents
+	}
+	bundledAgents, err := listBundledReusableAgents()
+	if err != nil {
+		return nil, err
+	}
+	if len(bundledAgents) == 0 {
+		return nil, nil
+	}
+
+	verifyReusableAgents := s.verifyReusableAgents
+	if verifyReusableAgents == nil {
+		verifyReusableAgents = setup.VerifyReusableAgents
+	}
+	verified, err := verifyReusableAgents(setup.ReusableAgentVerifyConfig{
+		ResolverOptions: currentResolverOptions(),
+		ReusableAgents:  bundledAgents,
+		ScopeHint:       setup.InstallScopeProject,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	verifiedByName := make(map[string]setup.VerifiedReusableAgent, len(verified.Agents))
+	for i := range verified.Agents {
+		verifiedByName[verified.Agents[i].ReusableAgent.Name] = verified.Agents[i]
+	}
+
+	items := make([]bundledReusableAgentListItem, 0, len(bundledAgents))
+	for i := range bundledAgents {
+		item := bundledReusableAgentListItem{
+			Agent: bundledAgents[i],
+			Scope: verified.Scope,
+			State: setup.VerifyStateMissing,
+		}
+		if resolved, ok := verifiedByName[bundledAgents[i].Name]; ok {
+			item.State = resolved.State
+			item.TargetPath = resolved.TargetPath
+		}
+		items = append(items, item)
+	}
+	return items, nil
 }
 
 func (s *agentsInspectCommandState) run(cmd *cobra.Command, args []string) error {
@@ -260,7 +325,11 @@ func buildInspectAgentReport(catalog reusableagents.Catalog, name string) (inspe
 	)
 }
 
-func writeAgentsListText(out io.Writer, catalog reusableagents.Catalog) error {
+func writeAgentsListText(
+	out io.Writer,
+	catalog reusableagents.Catalog,
+	bundledAgents []bundledReusableAgentListItem,
+) error {
 	if len(catalog.Agents) == 0 {
 		if _, err := fmt.Fprintln(
 			out,
@@ -282,6 +351,26 @@ func writeAgentsListText(out io.Writer, catalog reusableagents.Catalog) error {
 				blankFallback(agent.Metadata.Description),
 				formatRuntimeDefaults(agent.Runtime),
 				formatMCPSummary(agent.MCP),
+			); err != nil {
+				return err
+			}
+		}
+	}
+
+	if len(bundledAgents) > 0 {
+		if _, err := fmt.Fprintf(out, "\nsetup-managed reusable agents: %d\n", len(bundledAgents)); err != nil {
+			return err
+		}
+		for i := range bundledAgents {
+			agent := &bundledAgents[i]
+			if _, err := fmt.Fprintf(
+				out,
+				"\n%s\n  source: bundled\n  status: %s\n  scope: %s\n  target: %s\n  description: %s\n",
+				agent.Agent.Name,
+				agent.State,
+				agent.Scope,
+				blankFallback(agent.TargetPath),
+				blankFallback(agent.Agent.Description),
 			); err != nil {
 				return err
 			}

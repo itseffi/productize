@@ -131,7 +131,13 @@ That automatic host injection is what lets optional extension skills such as `id
 productize agents list               # list resolved agents
 productize agents inspect reviewer   # inspect one definition + validation status
 productize exec --agent reviewer "Review the staged changes"
+productize exec --agent productize-operator "build X"
 ```
+
+Productize ships `productize-operator` as the default reusable agent for driving
+the workflow. It reads project knowledge, inspects workflow artifacts, selects the
+next Productize route, and asks for approval before file writes, agent runs, or git
+changes.
 
 Example `inspect` output (paths omitted):
 
