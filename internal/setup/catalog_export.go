@@ -19,6 +19,8 @@ type SkillsCatalogEntry struct {
 	Origin      AssetOrigin `json:"origin"`
 }
 
+const productizeSkillName = "productize"
+
 // WriteSkillsCatalog writes a local Productize skill catalog for the selected
 // setup scope and returns the path that was written.
 func WriteSkillsCatalog(options ResolverOptions, global bool, skills []Skill) (string, error) {
@@ -64,7 +66,7 @@ func WriteSkillsCatalog(options ResolverOptions, global bool, skills []Skill) (s
 // SkillCatalogTier returns the public catalog tier for a bundled/setup skill.
 func SkillCatalogTier(name string) string {
 	switch name {
-	case "productize",
+	case productizeSkillName,
 		"productize-0-1",
 		"productize-operate",
 		"productize-grow",
