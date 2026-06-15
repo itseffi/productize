@@ -28,6 +28,30 @@ func ConfigPathForWorkspace(workspaceRoot string) string {
 	return filepath.Join(ProductizeDir(workspaceRoot), WorkflowConfigFileName)
 }
 
+func ProjectBaseDirForWorkspace(workspaceRoot string) string {
+	return filepath.Join(ProductizeDir(workspaceRoot), WorkflowProjectDirName)
+}
+
+func ProjectInventoryPathForWorkspace(workspaceRoot string) string {
+	return filepath.Join(ProjectBaseDirForWorkspace(workspaceRoot), ProjectInventoryFileName)
+}
+
+func ProjectContextPathForWorkspace(workspaceRoot string) string {
+	return filepath.Join(ProjectBaseDirForWorkspace(workspaceRoot), ProjectContextFileName)
+}
+
+func ProjectConventionsPathForWorkspace(workspaceRoot string) string {
+	return filepath.Join(ProjectBaseDirForWorkspace(workspaceRoot), ProjectConventionsName)
+}
+
+func ProjectArchitecturePathForWorkspace(workspaceRoot string) string {
+	return filepath.Join(ProjectBaseDirForWorkspace(workspaceRoot), ProjectArchitectureName)
+}
+
+func ProjectDecisionsPathForWorkspace(workspaceRoot string) string {
+	return filepath.Join(ProjectBaseDirForWorkspace(workspaceRoot), ProjectDecisionsFileName)
+}
+
 func TasksBaseDirForWorkspace(workspaceRoot string) string {
 	return filepath.Join(ProductizeDir(workspaceRoot), WorkflowTasksDirName)
 }

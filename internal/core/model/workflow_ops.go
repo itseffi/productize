@@ -50,6 +50,12 @@ type ArchiveConfig struct {
 	Force         bool
 }
 
+type ProjectAdoptionConfig struct {
+	WorkspaceRoot string
+	DryRun        bool
+	Force         bool
+}
+
 type SyncResult struct {
 	Target                 string
 	WorkflowsScanned       int
@@ -65,6 +71,17 @@ type SyncResult struct {
 	SyncedPaths            []string
 	PrunedWorkflows        []string
 	Warnings               []string
+}
+
+type ProjectAdoptionResult struct {
+	WorkspaceRoot       string   `json:"workspace_root"`
+	ProjectDir          string   `json:"project_dir"`
+	Created             []string `json:"created"`
+	Updated             []string `json:"updated"`
+	Skipped             []string `json:"skipped"`
+	Warnings            []string `json:"warnings"`
+	PromotedADRs        int      `json:"promoted_adrs"`
+	PromotedMemoryItems int      `json:"promoted_memory_items"`
 }
 
 type ArchiveResult struct {

@@ -4,6 +4,12 @@ name: Release
 # GoReleaser publishes the GitHub release, cross-platform binaries, and the Homebrew
 # cask; a follow-up step builds and publishes the @productize/cli npm wrapper.
 on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+    branches:
+      - main
   push:
     tags:
       - "v*"
@@ -21,13 +27,57 @@ concurrency:
 env:
   GO_VERSION: "1.26.1"
   NODE_VERSION: "22"
+  PR_RELEASE_MODULE: github.com/productize/releasepr@v0.0.21
 
 permissions:
   contents: write
 
 jobs:
+  dry-run:
+    name: Dry-Run Release Check
+    if: |
+      github.event_name == 'pull_request' &&
+      (startsWith(github.event.pull_request.title, 'ci(release): Release ') ||
+       startsWith(github.event.pull_request.title, 'release: Release '))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Prepare Go temporary directory
+        env:
+          GOTMPDIR: ${{ runner.temp }}/go-tmp
+        run: mkdir -p "$GOTMPDIR"
+
+      - uses: ./.github/actions/setup-go
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          install-tools: "false"
+
+      - uses: ./.github/actions/setup-node
+
+      - uses: ./.github/actions/setup-release
+        with:
+          goreleaser-distribution: goreleaser
+          setup-docker: false
+          setup-docker-login: false
+
+      - name: Run Release PR dry-run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+          GITHUB_HEAD_REF: ${{ github.head_ref }}
+          GITHUB_ISSUE_NUMBER: ${{ github.event.pull_request.number }}
+          GOTMPDIR: ${{ runner.temp }}/go-tmp
+        run: go run "${{ env.PR_RELEASE_MODULE }}" dry-run --ci-output
+
   release:
     name: Release
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -56,7 +106,7 @@ jobs:
           setup-docker-login: false
 
       - name: Resolve release version
-        id: version
+        id: release-version
         run: |
           REF="${{ github.event.inputs.tag || github.ref_name }}"
           VERSION="${REF#v}"
@@ -79,7 +129,7 @@ jobs:
       - name: Build npm CLI package
         run: >-
           node npm/cli/prepare-package.mjs
-          --version "${{ steps.version.outputs.version }}"
+          --version "${{ steps.release-version.outputs.version }}"
           --dist dist
           --out dist/npm/@productize/cli
 

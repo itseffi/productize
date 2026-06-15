@@ -50,6 +50,7 @@ You MUST create a task for each phase and complete them in order:
 ## Workflow
 
 1. Gather context.
+   - If `.productize/project/context.md`, `.productize/project/conventions.md`, or `.productize/project/decisions.md` exists, read those files first as durable existing-project context.
    - Check for `_prd.md` in `.productize/tasks/<name>/`. If it exists, read it as the primary input.
    - If no PRD exists, ask the user for a description of what needs technical specification.
    - Read existing ADRs from `.productize/tasks/<name>/adrs/` to understand decisions already made during PRD creation.

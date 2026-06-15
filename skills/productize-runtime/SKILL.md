@@ -24,14 +24,15 @@ Key characteristics:
 The standard development pipeline follows these phases in order. Each phase produces artifacts consumed by the next.
 
 1. **Setup** -- `productize setup` installs core skills into target agents plus any setup assets shipped by enabled extensions.
-2. **Ideation** (optional) -- install and enable the first-party `idea-forge` extension, run `productize setup`, then use `/idea-forge` to expand a raw idea into a structured, research-backed spec at `.productize/tasks/<slug>/_idea.md`.
-3. **Requirements** -- `/create-prd` creates a business-focused Product Requirements Document at `.productize/tasks/<slug>/_prd.md` with ADRs.
-4. **Technical Design** -- `/create-techspec` translates the PRD into a technical specification at `.productize/tasks/<slug>/_techspec.md` with ADRs.
-5. **Task Decomposition** -- `/create-tasks` breaks down the PRD and TechSpec into independently implementable task files (`task_01.md`, `task_02.md`, etc.) and a master list at `_tasks.md`.
-6. **Execution** -- `productize tasks run <slug> --ide <runtime>` dispatches task files sequentially to the configured AI agent for implementation.
-7. **Review** -- `/review-round` (manual AI review) or `productize reviews fetch <slug> --provider coderabbit --pr <N>` (external provider) produces review issue files under `reviews-NNN/`.
-8. **Remediation** -- `productize reviews fix <slug>` processes review issues, triages, fixes, and verifies each one.
-9. **Archive** -- `productize archive --name <slug>` moves fully completed workflows to `.productize/tasks/_archived/`.
+2. **Existing Project Adoption** (recommended for mature repos) -- `productize init existing` writes durable repo context under `.productize/project/`.
+3. **Ideation** (optional) -- install and enable the first-party `idea-forge` extension, run `productize setup`, then use `/idea-forge` to expand a raw idea into a structured, research-backed spec at `.productize/tasks/<slug>/_idea.md`.
+4. **Requirements** -- `/create-prd` creates a business-focused Product Requirements Document at `.productize/tasks/<slug>/_prd.md` with ADRs.
+5. **Technical Design** -- `/create-techspec` translates the PRD into a technical specification at `.productize/tasks/<slug>/_techspec.md` with ADRs.
+6. **Task Decomposition** -- `/create-tasks` breaks down the PRD and TechSpec into independently implementable task files (`task_01.md`, `task_02.md`, etc.) and a master list at `_tasks.md`.
+7. **Execution** -- `productize tasks run <slug> --ide <runtime>` dispatches task files sequentially to the configured AI agent for implementation.
+8. **Review** -- `/review-round` (manual AI review) or `productize reviews fetch <slug> --provider coderabbit --pr <N>` (external provider) produces review issue files under `reviews-NNN/`.
+9. **Remediation** -- `productize reviews fix <slug>` processes review issues, triages, fixes, and verifies each one.
+10. **Archive** -- `productize archive --name <slug>` moves fully completed workflows to `.productize/tasks/_archived/`.
 
 Repeat phases 7-8 until the review is clean, then merge.
 
@@ -68,6 +69,7 @@ For a detailed step-by-step walkthrough of each phase, read `references/workflow
 | Command | Purpose | Key Flags |
 | --- | --- | --- |
 | **Setup & Config** | | |
+| `productize init existing` | Adopt an existing repository into `.productize/project/` knowledge docs | `--dry-run`, `--force`, `--format` |
 | `productize setup` | Install core skills and enabled extension assets | `--agent`, `--skill`, `--global`, `--copy`, `--list`, `--all`, `--yes` |
 | `productize upgrade` | Update CLI to latest release | |
 | **Workflow Execution** | | |
@@ -142,6 +144,12 @@ For detailed skill descriptions and inputs/outputs, read `references/skills-refe
 ```
 .productize/
   config.toml                          # Workspace configuration
+  project/
+    inventory.md                        # Deterministic repository inventory
+    context.md                          # Project context pack for future work
+    conventions.md                      # Detected commands and instruction sources
+    architecture.md                     # Deterministic directory/package map
+    decisions.md                        # Promoted ADRs and durable workflow memory
   tasks/
     <slug>/                            # One directory per workflow
       _idea.md                         # Idea spec (from idea-forge)
@@ -244,7 +252,8 @@ Management: `productize ext list`, `productize ext inspect <name>`, `productize 
 ## Common Patterns
 
 - Run `productize setup` before starting any workflow to ensure core skills and enabled extension assets are installed.
-- Follow the pipeline in order: idea (optional) -> PRD -> TechSpec -> Tasks -> Execution -> Review -> Fix.
+- For mature repositories, run `productize init existing` before PRD creation so future skills can read `.productize/project/` context.
+- Follow the pipeline in order: adoption (existing repos) -> idea (optional) -> PRD -> TechSpec -> Tasks -> Execution -> Review -> Fix.
 - Configure workspace defaults in `.productize/config.toml` to reduce repetitive CLI flags.
 - Run `productize tasks validate --name <slug>` before `productize tasks run` to catch metadata issues early.
 - Use `productize archive` to clean up fully completed workflows and keep the tasks directory focused.

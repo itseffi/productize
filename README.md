@@ -1,260 +1,289 @@
 <p align="center">
   <img src="imgs/productize-banner.png" alt="Productize" width="100%">
 </p>
-Productize drives the product development lifecycle on top of the AI coding agents you
-already use: idea, PRD, tech spec, codebase-informed task breakdown, multi-agent
-execution, and review remediation. It ships 250+ routed product, design, QA, growth,
-and engineering skills plus review gates, and keeps every artifact as editable
-markdown in your repo while the daemon owns execution state — runs, streams, history,
-and hooks — under `~/.productize`.
 
-## What It Does
+# Productize
 
-- Author PRDs, TechSpecs, ADRs, tasks, reviews, and memory in `.productize/tasks/<slug>/`.
-- Sync authored markdown into the daemon catalog at `~/.productize/db/global.db`.
-- Run ACP-capable agents through daemon-owned runs under `~/.productize/runs/<run-id>/`.
-- Reattach to live or completed work with snapshot-plus-stream observation.
-- Route work through product skills, reusable agents, review gates, and extension hooks.
+**Drive the full lifecycle of AI-assisted development — from idea to merged PR — with one CLI and the agent you already use.**
 
-## Why It Exists
+Productize installs a catalog of hundreds of battle-tested *skills* into your AI coding agent (Claude Code, Codex, Cursor, and more), then orchestrates the work: turn an idea into a PRD, a PRD into a tech spec, a tech spec into tasks, execute those tasks, and remediate code-review feedback — all reproducibly, from the command line. Every artifact stays as editable Markdown in your repo; the daemon owns execution state — runs, streams, and history — under `~/.productize`.
 
-A coding prompt gets you a diff. Shipping a product needs the work to hold together
-across many runs and many agents:
-
-- context survives between runs instead of restarting from scratch
-- long-running work can be supervised, reconnected, and replayed
-- review feedback becomes a tracked fix loop, not a copy-paste chore
-- task files, run logs, transcripts, and status stay in sync
-- product, design, QA, DX, metrics, release, and growth gates apply judgment — not just coding prompts
-
-Productize handles this: it runs the agents, persists run state, routes work to the
-right skill, and keeps the artifacts in your repo.
-
-## Core Model
-
-| Layer | Lives In | Owns |
-| ----- | -------- | ---- |
-| `WORKFLOW` | `.productize/tasks/<slug>/` | PRDs, TechSpecs, ADRs, task files, review issues, memory |
-| `RUNTIME` | Productize daemon | workspace registry, validation, run scheduling, streams, hooks |
-| `RUNS` | `~/.productize/runs/<run-id>/` | events, transcript projections, job state, token usage, integrity, terminal status |
-
-Snapshots are rebuilt from persisted run data. Workspace markdown remains the
-authoring surface; the daemon owns execution state.
-
-## Quick Start
-
-Install Productize:
+No UI. No lock-in. Your agent does the thinking; Productize runs the lifecycle.
 
 ```bash
-brew install --cask itseffi/productize/productize
-# or
+npm install -g @productize/cli   # or: brew install --cask itseffi/productize/productize
+productize setup                 # install the skill catalog into your agent
+```
+
+---
+
+## Why Productize
+
+A coding prompt gets you a diff. Shipping a product needs the work to hold together across many runs and many agents. Productize makes the *process* a first-class artifact:
+
+- **A repeatable lifecycle** — `init existing → create-prd → create-techspec → create-tasks → run → review → archive`, each stage producing a versioned file under `.productize/`.
+- **Works with the agent you have** — Claude Code, Codex, Cursor, Droid, OpenCode, Gemini, Copilot, and Pi. Pick per-run with `--ide` and `--model`.
+- **Skills, not prompts** — a large catalog of reusable skills and review gates, installed once and invoked by name inside your editor.
+- **Headless orchestration** — a background daemon runs tasks and review-fix loops over the Agent Client Protocol (ACP), so long jobs survive your terminal and can be reattached and replayed.
+- **MIT licensed**, single static binary, zero runtime dependencies.
+
+---
+
+## Quickstart
+
+### 1. Install
+
+```bash
+# npm (any platform, Node 18+)
 npm install -g @productize/cli
-# or
+
+# Homebrew (macOS)
+brew install --cask itseffi/productize/productize
+
+# Go (build from source)
 go install github.com/itseffi/productize/cmd/productize@latest
 ```
 
-Install Productize skills and reusable agents into your local AI tools:
+### 2. Install the skills into your agent
 
 ```bash
 productize setup
 ```
 
-Run a workflow:
+`setup` detects your installed AI tools and installs the full skill catalog into each — it supports **40+ agents and editors** (Claude Code, Codex, Cursor, Droid, OpenCode, Pi, Gemini, Copilot, Windsurf, Amp, Continue, Goose, Roo Code, Cline, and more). Installing skills is separate from *executing* through a runtime: to run `tasks run`, `reviews fix`, or `exec` you need an ACP-capable runtime (see the table below). Common options:
 
 ```bash
-productize sync --name user-auth
-productize daemon start
-productize daemon status
-productize tasks validate --name user-auth
-productize tasks run user-auth --ide claude
-productize runs attach <run-id>
-productize runs watch <run-id>
+productize setup --list            # show everything that would be installed
+productize setup --core-only       # install only the core lifecycle skills
+productize setup --global          # install for all projects (~/.productize) instead of just this one
+productize setup --agent claude --agent codex --yes
 ```
 
-Close a review loop:
+### 3. Adopt existing project context
+
+For an existing repo, generate durable project knowledge before asking an agent to plan new work:
 
 ```bash
-productize reviews fetch user-auth --provider coderabbit --pr 42
-productize reviews fix user-auth --ide claude --concurrent 2 --batch-size 3
-productize reviews watch user-auth
+productize init existing
 ```
 
-`productize tasks run` syncs the workflow before starting the daemon-owned run,
-so explicit `productize sync` is useful for inspection and reconciliation but is
-not required before every run.
+This writes `.productize/project/` docs for inventory, context, conventions, architecture, and promoted decisions. The command is deterministic and does not call a model.
 
-## Runtime Flow
+### 4. Run the lifecycle
 
-<p align="center">
-  <img src="imgs/productize-runtime-flow.png" alt="Productize runtime flow: workflow artifacts, daemon, and runs" width="100%">
-</p>
+Inside your AI agent (e.g. Claude Code), invoke the lifecycle skills in order. Each writes its output under `.productize/tasks/<slug>/`:
 
-## Productize-Specific Features
+| Step | Skill (run in your agent) | Produces |
+|------|---------------------------|----------|
+| 1. Requirements | `create-prd` | `_prd.md` + `adrs/` |
+| 2. Technical design | `create-techspec` | `_techspec.md` |
+| 3. Task breakdown | `create-tasks` | `_tasks.md` |
 
-- **Daemon-owned run state.** The daemon owns workspace registration, run lifecycle, run databases, health, metrics, and attach/watch streams under `~/.productize`.
-- **Snapshot plus stream reconnect.** `runs attach` and `runs watch` reconnect from persisted state, then continue through the live run stream.
-- **Markdown-authored workflows.** Product work remains diffable and editable in `.productize/tasks/<slug>/`; the daemon stores indexes and run state.
-- **Routed skill catalog.** `productize setup` installs the bundled skill catalog plus extension-provided skills into supported agents and editors.
-- **Reusable agents.** Package prompts, runtime defaults, and optional agent-local MCP servers under `.productize/agents/<name>/` or `~/.productize/agents/<name>/`.
-- **Review normalization.** CodeRabbit and extension-backed providers normalize feedback into markdown issue files that `reviews fix` can triage and resolve.
-- **Review/fix/watch loops.** `reviews watch` waits for provider feedback, imports actionable rounds, starts child fix runs, and can optionally push committed fixes.
-- **Extension hooks.** Executable extensions can observe lifecycle events, mutate prompts, inject plan sources, modify agent sessions, gate retries, ship skills or reusable agents, and register review providers.
-
-## Skills And Gates
-
-Productize routes product jobs to skills instead of asking every agent to
-improvise the process.
-
-Core workflow skills include:
-
-| Skill | Owns |
-| ----- | ---- |
-| `create-prd` | product requirements with ADRs |
-| `create-techspec` | technical design and architecture exploration |
-| `create-tasks` | codebase-informed task decomposition |
-| `execute-task` | implementation, validation, status, and handoff |
-| `workflow-memory` | cross-run context and task-local memory |
-| `review-round` | structured code review issues |
-| `fix-reviews` | issue triage, fixes, verification, and provider resolution |
-| `final-verify` | evidence gate before completion claims |
-
-Product gates include engineering, design, QA, DX, docs, release, metrics,
-communications, and growth review skills. The broader Productize catalog covers
-strategy, research, design, analytics, finance, operations, experimentation,
-go-to-market, and AI product execution.
-
-Optional first-party ideation lives in the `idea-forge` extension:
+Then orchestrate execution and review from the CLI:
 
 ```bash
-productize ext install --yes itseffi/productize --remote github --ref main --subdir extensions/idea-forge
-productize ext enable idea-forge
-productize setup
+productize tasks run <slug>                 # execute the task list via the daemon
+productize reviews fetch <slug> --pr 123    # pull PR review feedback
+productize reviews fix <slug>               # auto-remediate review issues
+productize archive                          # file away completed work
 ```
 
-## Supported Agents
+That's the whole loop. The rest of this README is reference.
 
-Productize executes through ACP-capable runtimes:
-
-| Runtime | `--ide` |
-| ------- | ------- |
-| Claude Code | `claude` |
-| Codex | `codex` |
-| GitHub Copilot | `copilot` |
-| Cursor | `cursor-agent` |
-| Droid | `droid` |
-| OpenCode | `opencode` |
-| Pi | `pi` |
-| Gemini | `gemini` |
-
-`productize setup` can install skills into 44 agents and editors, including
-Claude Code, Codex, Cursor, Droid, OpenCode, Pi, Gemini CLI, GitHub Copilot,
-Windsurf, Amp, Continue, Goose, Roo Code, Augment, Kiro CLI, Cline, and more.
-
-Execution runtimes are separate from skill installation. To run `productize
-exec`, `productize tasks run`, or `productize reviews fix`, install the
-ACP-capable runtime or adapter for the `--ide` you choose.
-
-## Authoring Details
-
-Each artifact type carries its own YAML frontmatter: task files, review issues,
-skills (`SKILL.md`), reusable agents (`AGENT.md`), and ADRs all have distinct fields.
-Task files use:
-
-```md
 ---
-status: pending
-title: Add task validation preflight to tasks run
-type: backend
-complexity: medium
-dependencies:
-  - task_02
+
+## How it works
+
+```
+        you, in your AI agent                 productize CLI + daemon
+   ┌──────────────────────────────┐       ┌──────────────────────────────┐
+   │  create-prd                   │       │                              │
+   │  create-techspec   ───────────┼──────▶│  .productize/tasks/<slug>/   │
+   │  create-tasks                 │ write │   _prd.md, _techspec.md,     │
+   └──────────────────────────────┘ files │   _tasks.md, reviews-NNN/    │
+                                           │                              │
+                                           │  tasks run   ─┐              │
+                                           │  reviews fix  ├─▶ ACP runtime│
+                                           │  reviews watch┘  (your agent)│
+                                           └──────────────────────────────┘
+```
+
+- **Skills** are the lifecycle knowledge, installed into your agent by `productize setup`. You invoke them inside the editor.
+- **The CLI** owns orchestration, validation, and review automation. It does not call the model directly for lifecycle authoring — your agent does.
+- **The daemon** is a home-scoped singleton on a unix socket (`~/.productize/daemon/daemon.sock`). It runs tasks and review-fix loops, persists run state to SQLite, and is started/stopped automatically. You rarely touch it.
+
 ---
-```
 
-`type` must come from `[tasks].types` in `.productize/config.toml` or the built-in
-defaults: `frontend`, `backend`, `docs`, `test`, `infra`, `refactor`, `chore`,
-and `bugfix`.
+## Core concepts
 
-Validate task files at any time:
+### Skills & the catalog
 
-```bash
-productize tasks validate --name user-auth
-```
+Skills are self-contained Markdown bundles (`SKILL.md` + optional `references/`, `templates/`, `agents/`). Productize ships hundreds of them, embedded in the binary. `setup` resolves an **effective catalog** (bundled skills + any extensions, with conflicts resolved core-first) and writes it to `~/.productize/catalog/skills.json` (or `.productize/catalog/skills.json` for a single project).
 
-If you have older XML-tagged artifacts, run:
+Skills are organized by a `tier:` frontmatter field:
 
-```bash
-productize migrate
-```
+- **Core** — the spine of the workflow: lifecycle skills (`create-prd`, `create-techspec`, `create-tasks`, `execute-task`, `review-round`, `fix-reviews`, `final-verify`, `workflow-memory`), the review gates (`productize-product-review`, `-design-review`, `-eng-review`, `-qa`, `-dx-review`, `-comms-review`, `-release`, `-docs`), and the top-level orchestration skills (`productize`, `productize-operate`, `productize-grow`, …). Installed even with `--core-only`.
+- **Tactical** — the rest of the catalog: domain advisors and analyses (competitive analysis, A/B-test design, and many more). Installed by default; opt out with `--no-tactical`.
 
-## Ad Hoc Exec
+See [docs/skills.md](docs/skills.md).
 
-Use `productize exec` for one prompt through the same ACP-backed execution stack
-without creating a full workflow first.
+### Reusable agents
 
-```bash
-productize exec "Summarize the current repository changes"
-productize exec --prompt-file prompt.md
-cat prompt.md | productize exec --format json
-productize exec --persist "Review the latest changes"
-```
-
-Persisted exec runs store resumable state under `~/.productize/runs/<run-id>/`:
-
-```text
-~/.productize/runs/<run-id>/run.db
-~/.productize/runs/<run-id>/run.json
-~/.productize/runs/<run-id>/events.jsonl
-~/.productize/runs/<run-id>/turns/0001/prompt.md
-~/.productize/runs/<run-id>/turns/0001/result.json
-```
-
-`productize exec` uses the same config merge rule as the rest of the CLI:
-
-```text
-flags > workspace [exec] > workspace [defaults] > global [exec] > global [defaults] > built-in defaults
-```
-
-## Reusable Agents
-
-Reusable agents are filesystem bundles discovered from two scopes:
-
-- workspace: `.productize/agents/<name>/`
-- global: `~/.productize/agents/<name>/`
-
-Each agent contains a required `AGENT.md` and optional `mcp.json`. Run them with:
+Beyond skills, Productize ships **reusable agents** — named, purpose-built sub-agents you can inspect and invoke. Manage them with:
 
 ```bash
 productize agents list
-productize agents inspect reviewer
-productize exec --agent reviewer "Review the staged changes"
+productize agents inspect <name>
 ```
 
-## Extensions
+See [docs/reusable-agents.md](docs/reusable-agents.md).
 
-Extensions are JSON-RPC subprocess plugins. They can observe or modify runtime
-behavior without rebuilding Productize.
+### ACP runtimes (execution backends)
+
+`setup` installs *skills* into 40+ editors, but **execution** (`tasks run`, `reviews fix`, `exec`) goes through an ACP-capable runtime. Productize speaks the Agent Client Protocol to whichever you choose:
+
+| `--ide` | Agent | Default model |
+|---------|-------|---------------|
+| `codex` | Codex *(default)* | `gpt-5.5` |
+| `claude` | Claude Code | `opus` |
+| `cursor-agent` | Cursor | `composer-1` |
+| `droid` | Droid | *(runtime default)* |
+| `opencode` | OpenCode | `anthropic/claude-opus-4-6` |
+| `gemini` | Gemini | `gemini-2.5-pro` |
+| `copilot` | GitHub Copilot | `claude-sonnet-4.6` |
+| `pi` | Pi | `anthropic/claude-opus-4-6` |
+
+Override per run: `productize tasks run <slug> --ide claude --model opus`.
+
+### Workspaces & the daemon
+
+The daemon tracks **workspaces** (registered project directories) and persists run state to `~/.productize/db/global.db`. Workspaces are registered lazily, but you can manage them explicitly:
 
 ```bash
-productize ext list
-productize ext install <source>
-productize ext enable <name>
-productize ext doctor
+productize daemon status
+productize workspaces list
+productize runs watch <run-id>     # stream a running job
 ```
 
-Extension SDKs:
+---
 
-- [Go SDK](sdk/extension/)
-- [TypeScript SDK](sdk/extension-sdk-ts/)
+## Command reference
 
-## Development
+| Command | What it does |
+|---------|--------------|
+| `productize init existing` | Adopt an existing repo into `.productize/project/` knowledge docs. |
+| `productize setup` | Install the skill catalog and reusable agents into your AI agent(s). |
+| `productize exec [prompt]` | Run one ad-hoc prompt through an ACP runtime (headless). |
+| `productize tasks run <slug>` | Execute a task workflow via the daemon. |
+| `productize tasks validate` | Validate task-workflow metadata. |
+| `productize reviews fetch <slug>` | Import PR/review feedback into a review round. |
+| `productize reviews fix <slug>` | Auto-remediate issues in a review round. |
+| `productize reviews watch <slug>` | Continuously fetch + fix review rounds until clean. |
+| `productize reviews list \| show` | Inspect review rounds and issues. |
+| `productize runs watch \| attach \| purge` | Stream or clean up persisted runs. |
+| `productize agents list \| inspect` | Discover and inspect reusable agents. |
+| `productize ext ...` | Install, enable, and manage extensions. |
+| `productize workspaces ...` | Manage daemon workspace registrations. |
+| `productize daemon start \| status \| stop` | Manage the background daemon. |
+| `productize migrate` | Convert legacy workflow artifacts to frontmatter. |
+| `productize sync` | Reconcile workflow artifacts into the global DB. |
+| `productize archive` | Move completed workflows to `_archived/`. |
+| `productize upgrade` | Update the CLI to the latest release. |
 
-```bash
-make verify    # Full pipeline: fmt, lint, test, build
-make fmt       # Format code
-make lint      # Lint with zero tolerance
-make test      # Tests with race detector
-make build     # Compile binary
-make deps      # Install development dependencies
-make tidy      # Tidy Go modules
+Run `productize <command> --help` for full flags, or see the [CLI reference](docs/cli-reference.md).
+
+---
+
+## Configuration
+
+Productize reads TOML from two locations; the project file overrides the global one:
+
+- **Global:** `~/.productize/config.toml`
+- **Project:** `.productize/config.toml`
+
+```toml
+[defaults]
+ide = "codex"            # default agent backend
+model = "gpt-5.5"        # default model
+output_format = "text"   # text | json | raw-json
+reasoning_effort = "medium"
+access_mode = "full"
+auto_commit = false
+
+[tasks.run]
+include_completed = false
+# Route certain task types to a specific agent/model:
+task_runtime_rules = [
+  { type = "frontend", ide = "codex", model = "gpt-5.5" },
+]
+
+[fetch_reviews]
+provider = "coderabbit"
+
+[watch_reviews]
+max_rounds = 5
+poll_interval = "30s"
+auto_push = false
+until_clean = false
+
+[runs]
+default_attach_mode = "auto"   # auto | stream | detach
+keep_terminal_days = 7
 ```
+
+See [docs/configuration.md](docs/configuration.md) for every key.
+
+### Filesystem layout
+
+```
+.productize/                  ~/.productize/
+├── config.toml               ├── config.toml
+├── project/                  ├── daemon/daemon.sock
+│   ├── inventory.md          ├── db/global.db
+│   ├── context.md            ├── catalog/skills.json
+│   ├── conventions.md        ├── runs/
+│   ├── architecture.md       ├── logs/
+│   └── decisions.md          └── agents/
+├── tasks/<slug>/
+│   ├── _prd.md
+│   ├── _techspec.md
+│   ├── _tasks.md
+│   ├── reviews-001/
+│   └── adrs/
+├── catalog/skills.json
+└── tasks/_archived/
+```
+
+---
+
+## Extending Productize
+
+- **Write a skill** — drop a `SKILL.md` (with `name`, `description`, and `tier:` frontmatter) into a skill directory; add `references/` or `templates/` as needed.
+- **Write a reusable agent** — define it under `agents/` and validate with `productize agents inspect`.
+- **Package an extension** — bundle skills and agents and install from a git URL or path:
+
+  ```bash
+  productize ext install <git-url-or-path>
+  productize ext doctor
+  ```
+
+See [docs/extensibility/](docs/extensibility/index.md) for the authoring guide.
+
+---
+
+## Documentation
+
+- [CLI reference](docs/cli-reference.md) — every command and flag
+- [Configuration](docs/configuration.md) — every config key and path
+- [The lifecycle workflow](docs/workflow.md) — PRD → tasks → review, end to end
+- [Skills & the catalog](docs/skills.md) — authoring, tiers, and the effective catalog
+- [Reusable agents](docs/reusable-agents.md)
+- [Extensions](docs/extensibility/index.md) — build and ship extensions
+- [Events](docs/events.md) — the run event stream and schema
+- [Run reader library](docs/reader-library.md) — read run state programmatically
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
