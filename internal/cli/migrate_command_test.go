@@ -79,5 +79,9 @@ func committedACPFixtureDir(repoRoot string) (string, error) {
 			return match, nil
 		}
 	}
+	testdataPath := filepath.Join(repoRoot, "internal", "cli", "testdata", "acp-integration")
+	if info, err := os.Stat(testdataPath); err == nil && info.IsDir() {
+		return testdataPath, nil
+	}
 	return "", os.ErrNotExist
 }

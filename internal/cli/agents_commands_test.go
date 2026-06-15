@@ -257,9 +257,8 @@ func TestAgentsListShowsWorkspaceAndGlobalSources(t *testing.T) {
 }
 
 func TestAgentsInspectInvalidAgentPrintsValidationBeforeNonZero(t *testing.T) {
-	t.Parallel()
-
 	workspaceRoot := t.TempDir()
+	t.Setenv("GITHUB_TOKEN", "test-token")
 	writeCLIWorkspaceConfig(t, workspaceRoot, "")
 	writeCLIWorkspaceAgent(
 		t,
