@@ -5,7 +5,7 @@ End-to-end walkthrough of the Productize development pipeline from setup through
 ## Prerequisites
 
 1. **Install Productize.** Ensure the `productize` binary is available in the system PATH.
-2. **Run setup.** Execute `productize setup` to install core skills into target agents plus setup assets from enabled extensions. For a quick start: `productize setup --all`.
+2. **Run setup.** Execute `productize setup` to install the skill catalog into target agents plus setup assets from enabled extensions. For non-interactive setup, pick an explicit target such as `productize setup --agent codex --yes`; use `productize setup --all-agents --yes` only when you intentionally want every supported agent/editor destination.
 3. **Install optional ideation extension when needed.** To use `/idea-forge`, run `productize ext install --yes itseffi/productize --remote github --ref <tag> --subdir extensions/idea-forge`, then `productize ext enable idea-forge`, then `productize setup` again.
 4. **Configure workspace (optional).** Create `.productize/config.toml` to set default IDE, model, and other preferences. Read `config-reference.md` for all fields.
 

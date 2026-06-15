@@ -42,9 +42,11 @@ Skills are split into two tiers so you can choose how much to install:
 By default, `productize setup` installs **everything** (the full-power default). Narrow it with:
 
 ```bash
+productize setup --agent codex      # explicit target for non-interactive installs
 productize setup --core-only        # core tier only
 productize setup --skill create-prd --skill create-tasks   # specific skills
 productize setup --list             # preview the resolved catalog
+productize setup --doctor --agent codex --format json
 ```
 
 ## The effective catalog
@@ -58,7 +60,12 @@ This catalog is what your agents read to discover available skills. It's plain J
 
 ## How agents use skills
 
-Productize doesn't run a skill router. Once installed, skills live in your agent's own skills directory (symlinked by default, or copied with `--copy`). Your agent (Claude Code, Codex, Cursor, …) discovers the `SKILL.md` files and exposes them — typically as named commands you invoke during a session. Productize's job is to install, resolve, and keep the catalog coherent; your agent does the invoking.
+Productize provides one front-door routing skill, `/productize`, and keeps tactical
+skills behind that operator surface for normal users. Once installed, skills live
+in your agent's own skills directory (symlinked by default, or copied with
+`--copy`). Your agent (Claude Code, Codex, Cursor, …) discovers the `SKILL.md`
+files and exposes them. Start with `/productize build <request>` unless you know
+the exact lifecycle skill you need.
 
 ## Writing your own skill
 

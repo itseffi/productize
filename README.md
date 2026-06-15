@@ -47,16 +47,18 @@ go install github.com/itseffi/productize/cmd/productize@latest
 ### 2. Install the skills into your agent
 
 ```bash
-productize setup
+productize setup --agent codex
 ```
 
-`setup` detects your installed AI tools and installs the full skill catalog into each — it supports **40+ agents and editors** (Claude Code, Codex, Cursor, Droid, OpenCode, Pi, Gemini, Copilot, Windsurf, Amp, Continue, Goose, Roo Code, Cline, and more). Installing skills is separate from *executing* through a runtime: to run `tasks run`, `reviews fix`, or `exec` you need an ACP-capable runtime (see the table below). Common options:
+`setup` installs the skill catalog into the agent/editor you choose — it supports **40+ agents and editors** (Claude Code, Codex, Cursor, Droid, OpenCode, Pi, Gemini, Copilot, Windsurf, Amp, Continue, Goose, Roo Code, Cline, and more). Non-interactive installs require an explicit target so Productize does not spray `.claude`, `.agents`, `.codex`, or other tool directories without permission. Installing skills is separate from *executing* through a runtime: to run `tasks run`, `reviews fix`, or `exec` you need an ACP-capable runtime (see the table below). Common options:
 
 ```bash
 productize setup --list            # show everything that would be installed
+productize setup --doctor --agent codex --format json
 productize setup --core-only       # install only the core lifecycle skills
 productize setup --global          # install for all projects (~/.productize) instead of just this one
 productize setup --agent claude --agent codex --yes
+productize setup --all-agents --yes
 ```
 
 ### 3. Adopt existing project context
@@ -134,7 +136,12 @@ Beyond skills, Productize ships **reusable agents** — named, purpose-built sub
 ```bash
 productize agents list
 productize agents inspect <name>
+productize exec --agent productize-operator "build X"
 ```
+
+`productize-operator` is the first-stop agent for routing Productize work. It reads
+project knowledge, checks workflow artifacts, identifies missing PRD/TechSpec/task
+steps, and recommends the exact next command before mutating files or running agents.
 
 See [docs/reusable-agents.md](docs/reusable-agents.md).
 
@@ -173,6 +180,7 @@ productize runs watch <run-id>     # stream a running job
 |---------|--------------|
 | `productize init existing` | Adopt an existing repo into `.productize/project/` knowledge docs. |
 | `productize setup` | Install the skill catalog and reusable agents into your AI agent(s). |
+| `productize setup --doctor` | Inspect setup targets, paths, and drift without installing. |
 | `productize exec [prompt]` | Run one ad-hoc prompt through an ACP runtime (headless). |
 | `productize tasks run <slug>` | Execute a task workflow via the daemon. |
 | `productize tasks validate` | Validate task-workflow metadata. |

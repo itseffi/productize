@@ -71,22 +71,25 @@ func TestBundledWorkflowMemorySkillIncludesReferenceFile(t *testing.T) {
 	}
 }
 
-func TestListBundledReusableAgentsAllowsEmptyRoster(t *testing.T) {
-	t.Run("Should return empty bundled reusable-agent roster when none exist", func(t *testing.T) {
+func TestListBundledReusableAgentsExposesOperatorAgent(t *testing.T) {
+	t.Run("Should include the bundled Productize operator agent", func(t *testing.T) {
 		t.Parallel()
 
 		reusableAgents, err := ListBundledReusableAgents()
 		if err != nil {
 			t.Fatalf("list bundled reusable agents: %v", err)
 		}
-		if len(reusableAgents) != 0 {
-			t.Fatalf("expected bundled reusable-agent roster to be empty, got %#v", reusableAgents)
+		if len(reusableAgents) != 1 {
+			t.Fatalf("expected one bundled reusable agent, got %#v", reusableAgents)
+		}
+		if reusableAgents[0].Name != "productize-operator" {
+			t.Fatalf("expected productize-operator, got %#v", reusableAgents[0])
 		}
 	})
 }
 
-func TestBundledReusableAgentsRootRemainsReadableWhenEmpty(t *testing.T) {
-	t.Run("Should keep bundled reusable agents root readable when the roster is empty", func(t *testing.T) {
+func TestBundledReusableAgentsRootRemainsReadable(t *testing.T) {
+	t.Run("Should keep bundled reusable agents root readable", func(t *testing.T) {
 		t.Parallel()
 
 		bundle, err := bundledReusableAgentsRoot()

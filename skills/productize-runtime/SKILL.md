@@ -23,7 +23,7 @@ Key characteristics:
 
 The standard development pipeline follows these phases in order. Each phase produces artifacts consumed by the next.
 
-1. **Setup** -- `productize setup` installs core skills into target agents plus any setup assets shipped by enabled extensions.
+1. **Setup** -- `productize setup` installs the skill catalog into explicitly selected target agents plus any setup assets shipped by enabled extensions.
 2. **Existing Project Adoption** (recommended for mature repos) -- `productize init existing` writes durable repo context under `.productize/project/`.
 3. **Ideation** (optional) -- install and enable the first-party `idea-forge` extension, run `productize setup`, then use `/idea-forge` to expand a raw idea into a structured, research-backed spec at `.productize/tasks/<slug>/_idea.md`.
 4. **Requirements** -- `/create-prd` creates a business-focused Product Requirements Document at `.productize/tasks/<slug>/_prd.md` with ADRs.

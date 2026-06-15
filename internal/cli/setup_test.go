@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -24,8 +25,11 @@ func TestSetupHelpShowsSetupFlagsOnly(t *testing.T) {
 		"--global",
 		"--copy",
 		"--list",
+		"--doctor",
+		"--format",
 		"--yes",
 		"--all",
+		"--all-agents",
 		"--core-only",
 		"--no-tactical",
 	}
@@ -81,7 +85,7 @@ func TestSetupSkillSelectionDefaultsToFullCatalogAndSupportsCoreOnly(t *testing.
 	}
 }
 
-func TestSetupRunYesFailsWithoutDetectedAgents(t *testing.T) {
+func TestSetupRunYesRequiresExplicitTarget(t *testing.T) {
 	t.Parallel()
 
 	state := newSetupCommandState()
@@ -114,10 +118,34 @@ func TestSetupRunYesFailsWithoutDetectedAgents(t *testing.T) {
 
 	err := state.run(cmd, nil)
 	if err == nil {
-		t.Fatal("expected setup run to fail when no agents are detected")
+		t.Fatal("expected setup run to fail without an explicit target")
 	}
-	if !strings.Contains(err.Error(), "no agents detected") {
-		t.Fatalf("expected missing detected agents error, got %v", err)
+	if !strings.Contains(err.Error(), "requires an explicit target") {
+		t.Fatalf("expected explicit target error, got %v", err)
+	}
+}
+
+func TestSetupRunAllAgentsRequiresExplicitOptIn(t *testing.T) {
+	t.Parallel()
+
+	state := newSetupCommandState()
+	state.all = true
+	state.loadCatalog = func(_ context.Context, _ setup.ResolverOptions) (setup.EffectiveCatalog, error) {
+		return setup.EffectiveCatalog{
+			Skills: []setup.Skill{{Name: "create-prd", Description: "Create a PRD"}},
+		}, nil
+	}
+
+	cmd := &cobra.Command{Use: "setup"}
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+
+	err := state.run(cmd, nil)
+	if err == nil {
+		t.Fatal("expected deprecated --all to fail without explicit agent scope")
+	}
+	if !strings.Contains(err.Error(), "--all no longer selects every agent") {
+		t.Fatalf("unexpected --all error: %v", err)
 	}
 }
 
@@ -202,6 +230,7 @@ func TestSetupRunYesUsesProjectScopeForReusableAgentsWhenGlobalFlagIsFalse(t *te
 
 	state := newSetupCommandState()
 	state.yes = true
+	state.agentNames = []string{"codex"}
 	state.loadCatalog = func(_ context.Context, _ setup.ResolverOptions) (setup.EffectiveCatalog, error) {
 		return setup.EffectiveCatalog{
 			Skills: []setup.Skill{{Name: "productize", Description: "Core workflow"}},
@@ -320,5 +349,311 @@ func TestSetupRunYesUsesProjectScopeForReusableAgentsWhenGlobalFlagIsFalse(t *te
 	}
 	if len(installCfg.ReusableAgents) != 1 || installCfg.ReusableAgents[0].Name != "architect-advisor" {
 		t.Fatalf("unexpected reusable-agent install config: %#v", installCfg)
+	}
+}
+
+func TestSetupRunAllAgentsYesInstallsEverySupportedAgent(t *testing.T) {
+	t.Parallel()
+
+	state := newSetupCommandState()
+	state.yes = true
+	state.allAgents = true
+	state.loadCatalog = func(_ context.Context, _ setup.ResolverOptions) (setup.EffectiveCatalog, error) {
+		return setup.EffectiveCatalog{
+			Skills: []setup.Skill{{Name: "productize", Description: "Core workflow"}},
+		}, nil
+	}
+	state.listAgents = func(setup.ResolverOptions) ([]setup.Agent, error) {
+		return []setup.Agent{
+			{
+				Name:           "codex",
+				DisplayName:    "Codex",
+				ProjectRootDir: ".agents/skills",
+				GlobalRootDir:  ".codex/skills",
+				Universal:      true,
+			},
+			{
+				Name:           "opencode",
+				DisplayName:    "OpenCode",
+				ProjectRootDir: ".opencode/skills",
+				GlobalRootDir:  ".opencode/skills",
+			},
+		}, nil
+	}
+	state.detectAgents = func(setup.ResolverOptions) ([]setup.Agent, error) {
+		return nil, nil
+	}
+	state.previewSkills = func(
+		_ setup.ResolverOptions,
+		skills []setup.Skill,
+		agents []string,
+		_ bool,
+		_ setup.InstallMode,
+	) ([]setup.PreviewItem, error) {
+		if got := strings.Join(agents, ","); got != "codex,opencode" {
+			t.Fatalf("selected agents = %q, want codex,opencode", got)
+		}
+		return []setup.PreviewItem{
+			{Skill: skills[0], Agent: setup.Agent{Name: agents[0], DisplayName: "Codex"}},
+			{Skill: skills[0], Agent: setup.Agent{Name: agents[1], DisplayName: "OpenCode"}},
+		}, nil
+	}
+	state.previewReusableAgents = func(setup.ReusableAgentInstallConfig) ([]setup.ReusableAgentPreviewItem, error) {
+		return nil, nil
+	}
+	state.installSkills = func(
+		_ setup.ResolverOptions,
+		_ []setup.Skill,
+		agents []string,
+		_ bool,
+		_ setup.InstallMode,
+	) ([]setup.SuccessItem, []setup.FailureItem, error) {
+		if got := strings.Join(agents, ","); got != "codex,opencode" {
+			t.Fatalf("install agents = %q, want codex,opencode", got)
+		}
+		return nil, nil, nil
+	}
+	state.installReusableAgents = func(
+		setup.ReusableAgentInstallConfig,
+	) ([]setup.ReusableAgentSuccessItem, []setup.ReusableAgentFailureItem, error) {
+		return nil, nil, nil
+	}
+
+	cmd := &cobra.Command{Use: "setup"}
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.Flags().Bool("global", false, "global")
+	cmd.Flags().Bool("copy", false, "copy")
+
+	if err := state.run(cmd, nil); err != nil {
+		t.Fatalf("run setup --all-agents: %v", err)
+	}
+}
+
+func TestSetupRunYesWithOpenCodeTargetsOnlyOpenCode(t *testing.T) {
+	t.Parallel()
+
+	state := newSetupCommandState()
+	state.yes = true
+	state.agentNames = []string{"opencode"}
+	state.loadCatalog = func(_ context.Context, _ setup.ResolverOptions) (setup.EffectiveCatalog, error) {
+		return setup.EffectiveCatalog{
+			Skills: []setup.Skill{{Name: "productize", Description: "Core workflow"}},
+		}, nil
+	}
+	state.listAgents = func(setup.ResolverOptions) ([]setup.Agent, error) {
+		return []setup.Agent{
+			{
+				Name:           "codex",
+				DisplayName:    "Codex",
+				ProjectRootDir: ".agents/skills",
+				GlobalRootDir:  ".codex/skills",
+				Universal:      true,
+			},
+			{
+				Name:           "opencode",
+				DisplayName:    "OpenCode",
+				ProjectRootDir: ".opencode/skills",
+				GlobalRootDir:  ".opencode/skills",
+			},
+		}, nil
+	}
+	state.detectAgents = func(setup.ResolverOptions) ([]setup.Agent, error) {
+		return []setup.Agent{
+			{
+				Name:           "codex",
+				DisplayName:    "Codex",
+				ProjectRootDir: ".agents/skills",
+				GlobalRootDir:  ".codex/skills",
+				Universal:      true,
+			},
+			{
+				Name:           "opencode",
+				DisplayName:    "OpenCode",
+				ProjectRootDir: ".opencode/skills",
+				GlobalRootDir:  ".opencode/skills",
+			},
+		}, nil
+	}
+	state.previewSkills = func(
+		_ setup.ResolverOptions,
+		skills []setup.Skill,
+		agents []string,
+		_ bool,
+		_ setup.InstallMode,
+	) ([]setup.PreviewItem, error) {
+		if got := strings.Join(agents, ","); got != "opencode" {
+			t.Fatalf("selected agents = %q, want opencode", got)
+		}
+		return []setup.PreviewItem{
+			{Skill: skills[0], Agent: setup.Agent{Name: "opencode", DisplayName: "OpenCode"}},
+		}, nil
+	}
+	state.previewReusableAgents = func(setup.ReusableAgentInstallConfig) ([]setup.ReusableAgentPreviewItem, error) {
+		return nil, nil
+	}
+	state.installSkills = func(
+		_ setup.ResolverOptions,
+		_ []setup.Skill,
+		agents []string,
+		_ bool,
+		_ setup.InstallMode,
+	) ([]setup.SuccessItem, []setup.FailureItem, error) {
+		if got := strings.Join(agents, ","); got != "opencode" {
+			t.Fatalf("install agents = %q, want opencode", got)
+		}
+		return nil, nil, nil
+	}
+	state.installReusableAgents = func(
+		setup.ReusableAgentInstallConfig,
+	) ([]setup.ReusableAgentSuccessItem, []setup.ReusableAgentFailureItem, error) {
+		return nil, nil, nil
+	}
+
+	cmd := &cobra.Command{Use: "setup"}
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.Flags().Bool("global", false, "global")
+	cmd.Flags().Bool("copy", false, "copy")
+
+	if err := state.run(cmd, nil); err != nil {
+		t.Fatalf("run setup --agent opencode: %v", err)
+	}
+}
+
+func TestSetupDoctorJSONIsReadOnlyAndReportsTargets(t *testing.T) {
+	t.Parallel()
+
+	state := newSetupCommandState()
+	state.doctor = true
+	state.format = "json"
+	state.agentNames = []string{"codex"}
+	state.loadCatalog = func(_ context.Context, _ setup.ResolverOptions) (setup.EffectiveCatalog, error) {
+		return setup.EffectiveCatalog{
+			Skills: []setup.Skill{
+				{Name: "productize", Description: "Core workflow", Origin: setup.AssetOriginBundled},
+			},
+		}, nil
+	}
+	state.listAgents = func(setup.ResolverOptions) ([]setup.Agent, error) {
+		return []setup.Agent{
+			{
+				Name:           "codex",
+				DisplayName:    "Codex",
+				ProjectRootDir: ".agents/skills",
+				GlobalRootDir:  ".codex/skills",
+				Universal:      true,
+				Detected:       true,
+			},
+		}, nil
+	}
+	state.detectAgents = func(setup.ResolverOptions) ([]setup.Agent, error) {
+		return []setup.Agent{
+			{
+				Name:           "codex",
+				DisplayName:    "Codex",
+				ProjectRootDir: ".agents/skills",
+				GlobalRootDir:  ".codex/skills",
+				Universal:      true,
+				Detected:       true,
+			},
+		}, nil
+	}
+	state.installSkills = func(
+		setup.ResolverOptions,
+		[]setup.Skill,
+		[]string,
+		bool,
+		setup.InstallMode,
+	) ([]setup.SuccessItem, []setup.FailureItem, error) {
+		t.Fatal("doctor must not install skills")
+		return nil, nil, nil
+	}
+	state.installReusableAgents = func(
+		setup.ReusableAgentInstallConfig,
+	) ([]setup.ReusableAgentSuccessItem, []setup.ReusableAgentFailureItem, error) {
+		t.Fatal("doctor must not install reusable agents")
+		return nil, nil, nil
+	}
+
+	cmd := &cobra.Command{Use: "setup"}
+	var output bytes.Buffer
+	cmd.SetOut(&output)
+	cmd.SetErr(&output)
+
+	if err := state.run(cmd, nil); err != nil {
+		t.Fatalf("run setup doctor: %v\noutput:\n%s", err, output.String())
+	}
+
+	var report setupDoctorReport
+	if err := json.Unmarshal(output.Bytes(), &report); err != nil {
+		t.Fatalf("decode setup doctor JSON: %v\noutput:\n%s", err, output.String())
+	}
+	if len(report.SelectedAgents) != 1 || report.SelectedAgents[0].Name != "codex" {
+		t.Fatalf("unexpected selected agents: %#v", report.SelectedAgents)
+	}
+	if len(report.SkillTargets) != 1 || report.SkillTargets[0].Name != "productize" {
+		t.Fatalf("unexpected skill targets: %#v", report.SkillTargets)
+	}
+	if !strings.HasSuffix(report.CatalogPath, ".productize/catalog/skills.json") {
+		t.Fatalf("unexpected catalog path: %q", report.CatalogPath)
+	}
+}
+
+func TestSetupDoctorTextReportsTargets(t *testing.T) {
+	t.Parallel()
+
+	state := newSetupCommandState()
+	state.doctor = true
+	state.agentNames = []string{"codex"}
+	state.loadCatalog = func(_ context.Context, _ setup.ResolverOptions) (setup.EffectiveCatalog, error) {
+		return setup.EffectiveCatalog{
+			Skills: []setup.Skill{
+				{Name: "productize", Description: "Core workflow", Origin: setup.AssetOriginBundled},
+			},
+		}, nil
+	}
+	state.listAgents = func(setup.ResolverOptions) ([]setup.Agent, error) {
+		return []setup.Agent{
+			{
+				Name:           "codex",
+				DisplayName:    "Codex",
+				ProjectRootDir: ".agents/skills",
+				GlobalRootDir:  ".codex/skills",
+				Universal:      true,
+			},
+		}, nil
+	}
+	state.detectAgents = func(setup.ResolverOptions) ([]setup.Agent, error) {
+		return []setup.Agent{
+			{
+				Name:           "codex",
+				DisplayName:    "Codex",
+				ProjectRootDir: ".agents/skills",
+				GlobalRootDir:  ".codex/skills",
+				Universal:      true,
+				Detected:       true,
+			},
+		}, nil
+	}
+
+	cmd := &cobra.Command{Use: "setup"}
+	var output bytes.Buffer
+	cmd.SetOut(&output)
+	cmd.SetErr(&output)
+
+	if err := state.run(cmd, nil); err != nil {
+		t.Fatalf("run setup doctor text: %v\noutput:\n%s", err, output.String())
+	}
+	for _, snippet := range []string{
+		"Setup Doctor",
+		"Detected Agents",
+		"Selected Agents",
+		"Skill Install Targets",
+		"Reusable Agent Targets",
+	} {
+		if !strings.Contains(output.String(), snippet) {
+			t.Fatalf("expected setup doctor text to include %q\noutput:\n%s", snippet, output.String())
+		}
 	}
 }

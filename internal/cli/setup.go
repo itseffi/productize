@@ -20,10 +20,13 @@ type setupCommandState struct {
 	global     bool
 	copy       bool
 	list       bool
+	doctor     bool
 	yes        bool
 	all        bool
+	allAgents  bool
 	coreOnly   bool
 	noTactical bool
+	format     string
 
 	loadCatalog           func(context.Context, setup.ResolverOptions) (setup.EffectiveCatalog, error)
 	listAgents            func(setup.ResolverOptions) ([]setup.Agent, error)
@@ -55,6 +58,8 @@ type setupReusableAgentInstallFunc func(
 	setup.ReusableAgentInstallConfig,
 ) ([]setup.ReusableAgentSuccessItem, []setup.ReusableAgentFailureItem, error)
 
+const universalAgentSkillTargetDir = ".agents/skills"
+
 type setupInstallPlan struct {
 	Config               setup.InstallConfig
 	Skills               []setup.Skill
@@ -76,7 +81,9 @@ enabled extensions, and reusable agents in either the project or user scope sele
 The command can run interactively or entirely from flags.`,
 		Example: `  productize setup
   productize setup --list
+  productize setup --doctor --agent codex --format json
   productize setup --agent codex --agent claude --skill create-prd --skill create-techspec --yes
+  productize setup --all-agents --yes
   productize setup --core-only
   productize setup --agent cursor --global --copy --yes`,
 		RunE: state.run,
@@ -87,9 +94,12 @@ The command can run interactively or entirely from flags.`,
 	cmd.Flags().BoolVarP(&state.global, "global", "g", false, "Install to the user directory instead of the project")
 	cmd.Flags().BoolVar(&state.copy, "copy", false, "Copy files instead of symlinking to agent directories")
 	cmd.Flags().BoolVarP(&state.list, "list", "l", false, "List setup assets without installing")
+	cmd.Flags().BoolVar(&state.doctor, "doctor", false, "Inspect setup targets and drift without installing")
 	cmd.Flags().BoolVarP(&state.yes, "yes", "y", false, "Skip confirmation prompts")
 	cmd.Flags().BoolVar(&state.coreOnly, "core-only", false, "Install only core workflow, lifecycle, and gate skills")
 	cmd.Flags().BoolVar(&state.noTactical, "no-tactical", false, "Alias for --core-only")
+	cmd.Flags().BoolVar(&state.allAgents, "all-agents", false, "Install to every supported agent/editor destination")
+	cmd.Flags().StringVar(&state.format, "format", "text", "Output format for --doctor: text or json")
 	cmd.Flags().
 		BoolVar(&state.all, "all", false, "Deprecated: setup installs all skills by default; also skips prompts")
 	return cmd
@@ -120,6 +130,9 @@ func (s *setupCommandState) run(cmd *cobra.Command, _ []string) error {
 	if s.list {
 		printSetupAssets(cmd, catalog.Skills, catalog.ReusableAgents, catalog.Conflicts)
 		return nil
+	}
+	if s.doctor {
+		return s.runDoctor(cmd, resolver, catalog)
 	}
 
 	if !s.yes && s.isInteractive() {
@@ -169,6 +182,16 @@ func (s *setupCommandState) run(cmd *cobra.Command, _ []string) error {
 func (s *setupCommandState) prepareRunMode() error {
 	if s.all {
 		s.yes = true
+	}
+	if s.all && len(s.agentNames) == 0 && !s.allAgents {
+		return errors.New(
+			"productize setup --all no longer selects every agent; pass --agent <name> or --all-agents explicitly",
+		)
+	}
+	if s.yes && len(s.agentNames) == 0 && !s.allAgents {
+		return errors.New(
+			"productize setup requires an explicit target in non-interactive mode; pass --agent <name> or --all-agents",
+		)
 	}
 	if s.coreOnly && s.noTactical {
 		return errors.New("use only one of --core-only or --no-tactical")
@@ -339,7 +362,7 @@ func (s *setupCommandState) resolveAgentSelection(
 	if len(s.agentNames) > 0 {
 		return append([]string(nil), s.agentNames...), nil
 	}
-	if s.all {
+	if s.allAgents {
 		return agentNames(supported), nil
 	}
 	if s.yes {
@@ -354,7 +377,7 @@ func (s *setupCommandState) resolveAgentSelection(
 	for _, agent := range supported {
 		scopeHint := agent.ProjectRootDir
 		if agent.Universal {
-			scopeHint = ".agents/skills"
+			scopeHint = universalAgentSkillTargetDir
 		}
 		label := fmt.Sprintf("%s [%s]", agent.DisplayName, scopeHint)
 		options = append(options, promptOption{Label: label, Value: agent.Name})
@@ -419,7 +442,7 @@ func (s *setupCommandState) resolveInstallMode(
 			root = agent.GlobalRootDir
 		}
 		if agent.Universal {
-			root = ".agents/skills"
+			root = universalAgentSkillTargetDir
 		}
 		roots[root] = struct{}{}
 	}

@@ -43,10 +43,25 @@ productize setup [flags]
 | `--global`, `-g` | `false` | Install to user directory instead of project |
 | `--copy` | `false` | Copy files instead of symlinking |
 | `--list`, `-l` | `false` | List setup assets without installing |
+| `--doctor` | `false` | Inspect setup targets and drift without installing |
+| `--format` | `text` | Output format for `--doctor`: `text` or `json` |
 | `--yes`, `-y` | `false` | Skip confirmation prompts |
 | `--core-only` | `false` | Install only core workflow, lifecycle, and gate skills |
 | `--no-tactical` | `false` | Alias for `--core-only` |
+| `--all-agents` | `false` | Install to every supported agent/editor destination |
 | `--all` | `false` | Deprecated: setup installs all skills by default; also skips prompts |
+
+Non-interactive installs require an explicit target:
+
+```bash
+productize setup --agent opencode --yes
+productize setup --all-agents --yes
+productize setup --doctor --agent opencode --format json
+```
+
+Use `--doctor` to see the detected agents, selected targets, install paths,
+catalog path, stale or missing assets, and extension conflicts before changing
+anything.
 
 ## `productize upgrade`
 

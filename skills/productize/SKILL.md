@@ -84,6 +84,10 @@ Use the smallest entry point that owns the cadence:
 
 **Playbooks**
 
+- `/productize build <request>`: main operator entry point. Inspect project
+  knowledge and workflow artifacts, choose the next lifecycle route, and return
+  a concrete route plan with approval/edit options. Tactical skills are internal
+  implementation details behind this route.
 - `/productize adopt`: existing repository adoption. Run `productize init existing`, read generated `.productize/project/` context, then recommend the next workflow route.
 - `/productize-0-1`: new bet or new capability; closes at ship gate, pivot, pause, or kill.
 - `/productize-operate`: production deploy; continuous operating loop that does not close.
@@ -114,6 +118,7 @@ Use the smallest entry point that owns the cadence:
 | User intent | Route | Signals |
 |---|---|---|
 | I have an idea | Think | thesis framing, opportunity, wedge |
+| I want to build a feature or change | Operator Build Route | `/productize build`, build, implement, add, improve, ship |
 | I need to use Productize on an existing repo | Adopt Existing Project | adopt, existing project, mature repo, repo context, project memory |
 | I need positioning/growth | Strategize / Growth | positioning, brand, PMF, AARRR, CAC/LTV |
 | I need a PRD/spec | Plan / Build With AI | PRDs, requirements, technical handoff, implementation plan |
@@ -141,6 +146,12 @@ Use the smallest entry point that owns the cadence:
 
 1. Classify the user's persona, product stage, artifact mode, evidence state, and
    decision mode.
+   - If the user asks `/productize build <request>`, use the operator build
+     route. Read `.productize/project/context.md`, `.productize/project/conventions.md`,
+     and `.productize/project/decisions.md` when present. Inspect
+     `.productize/tasks/` for existing PRD, TechSpec, task, and review artifacts.
+     Return the required route-plan contract below and ask whether to approve or
+     edit the route before mutating files or running agents.
    - If the user asks to adopt, onboard, or initialize Productize for an existing repository, route to `/productize adopt`: run `productize init existing`, read `.productize/project/context.md`, `.productize/project/conventions.md`, and `.productize/project/decisions.md`, then recommend the next workflow route.
 2. Route to the narrowest Productize skill that can produce the artifact or build
    step. If the request spans stages, sequence the skills and explain the order.
@@ -175,6 +186,42 @@ Use the smallest entry point that owns the cadence:
   decks, meeting plans, and decision rights.
 
 ## Output Contract
+
+For `/productize build <request>`, return this operator route plan:
+
+```text
+Route selected:
+1. ...
+
+Why:
+...
+
+Project context read:
+...
+
+Missing artifacts:
+...
+
+Next command:
+...
+
+Approval needed:
+...
+```
+
+Route rules for `/productize build <request>`:
+
+- If `.productize/project/context.md` is missing, make `productize init existing`
+  the first route step.
+- If project context exists but PRD, TechSpec, or tasks are missing, route through
+  `/create-prd`, `/create-techspec`, and `/create-tasks` in that order.
+- If task files exist, route to `productize tasks run <workflow>`.
+- If review artifacts exist, route to review/fix before completion.
+- Always name the exact next command or skill.
+- Ask for approval before any step that writes files, runs an implementation
+  agent, changes git state, or starts a long-running daemon task.
+
+For all other Productize routes:
 
 Return:
 
