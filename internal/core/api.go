@@ -171,9 +171,13 @@ type SyncConfig = model.SyncConfig
 
 type ArchiveConfig = model.ArchiveConfig
 
+type ProjectAdoptionConfig = model.ProjectAdoptionConfig
+
 type SyncResult = model.SyncResult
 
 type ArchiveResult = model.ArchiveResult
+
+type ProjectAdoptionResult = model.ProjectAdoptionResult
 
 // Validate ensures the configuration is internally consistent.
 func (cfg Config) Validate() error {
@@ -226,6 +230,10 @@ func Archive(ctx context.Context, cfg ArchiveConfig) (*ArchiveResult, error) {
 		return registeredDispatcherAdapters.Archive(ctx, cfg)
 	}
 	return ArchiveDirect(ctx, cfg)
+}
+
+func AdoptExistingProject(ctx context.Context, cfg ProjectAdoptionConfig) (*ProjectAdoptionResult, error) {
+	return adoptExistingProject(ctx, cfg)
 }
 
 // FetchReviewsDirect preserves access to the pre-dispatch fetch implementation for kernel handlers.

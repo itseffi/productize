@@ -64,6 +64,7 @@ Defaults can be stored in ~/.productize/config.toml and overridden per workspace
 .productize/config.toml. Explicit CLI flags always override values loaded from config files.
 
 Use explicit workflow subcommands:
+  productize init          Initialize Productize project context
   productize setup         Install bundled public skills for supported agents
   productize agents        Discover and inspect reusable agents
   productize upgrade       Update the CLI to the latest release
@@ -83,6 +84,7 @@ Use explicit workflow subcommands:
 	}
 
 	root.AddCommand(
+		newInitCommand(),
 		newSetupCommand(nil),
 		newAgentsCommand(),
 		newUpgradeCommand(),

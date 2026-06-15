@@ -2,6 +2,7 @@ package prompt
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -31,6 +32,7 @@ func buildPRDTaskPrompt(task model.IssueEntry, autoCommit bool, memory *Workflow
 		buildTaskContextSection(taskData),
 		buildPRDRequiredSkillsSection(),
 		buildPRDExecutionRulesSection(prdDir, autoCommit),
+		buildProjectKnowledgeSection(task.AbsPath),
 		buildWorkflowMemorySection(memory),
 		fmt.Sprintf("## Task Specification\n\n%s", task.Content),
 		buildTaskFilesSection(task.AbsPath, tasksFile, prdDir, autoCommit),
@@ -148,6 +150,59 @@ func buildWorkflowMemorySection(memory *WorkflowMemoryContext) string {
 		}
 	}
 	return sb.String()
+}
+
+func buildProjectKnowledgeSection(taskAbsPath string) string {
+	workspaceRoot := workspaceRootFromTaskPath(taskAbsPath)
+	if workspaceRoot == "" {
+		return ""
+	}
+
+	paths := []struct {
+		label string
+		path  string
+	}{
+		{label: "Project context", path: model.ProjectContextPathForWorkspace(workspaceRoot)},
+		{label: "Project conventions", path: model.ProjectConventionsPathForWorkspace(workspaceRoot)},
+		{label: "Project decisions", path: model.ProjectDecisionsPathForWorkspace(workspaceRoot)},
+	}
+
+	var existing []string
+	for _, item := range paths {
+		if _, err := os.Stat(item.path); err == nil {
+			existing = append(existing, fmt.Sprintf("- %s: `%s`", item.label, item.path))
+		}
+	}
+	if len(existing) == 0 {
+		return ""
+	}
+
+	var sb strings.Builder
+	sb.WriteString("## Project Knowledge\n\n")
+	sb.WriteString(strings.Join(existing, "\n"))
+	sb.WriteString("\n")
+	sb.WriteString("- Read these project knowledge files before implementation.\n")
+	sb.WriteString("- Treat them as durable repo context; task-specific PRD and TechSpec files remain ")
+	sb.WriteString("the source of truth for this task.\n")
+	return sb.String()
+}
+
+func workspaceRootFromTaskPath(taskAbsPath string) string {
+	clean := filepath.Clean(strings.TrimSpace(taskAbsPath))
+	if clean == "" || clean == "." {
+		return ""
+	}
+	normalized := filepath.ToSlash(clean)
+	needle := "/" + model.WorkflowRootDirName + "/" + model.WorkflowTasksDirName + "/"
+	idx := strings.Index(normalized, needle)
+	if idx < 0 {
+		return ""
+	}
+	root := normalized[:idx]
+	if root == "" {
+		return string(os.PathSeparator)
+	}
+	return filepath.Clean(filepath.FromSlash(root))
 }
 
 func buildPRDSystemPromptAddendum(memory *WorkflowMemoryContext) string {

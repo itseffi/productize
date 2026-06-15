@@ -19,6 +19,27 @@ These flags are shared by `tasks run`, `exec`, and `reviews fix`:
 
 ## Setup & Config
 
+### `productize init existing`
+
+Adopt an existing repository into Productize project knowledge.
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[path]` | string | current workspace | Repository root to scan |
+| `--dry-run` | bool | false | Preview generated project knowledge without writing files |
+| `--force` | bool | false | Overwrite existing unmarked project knowledge files |
+| `--format` | string | text | Output format: text or json |
+
+```
+productize init existing
+productize init existing ../my-app --dry-run
+productize init existing --format json
+```
+
+Writes `.productize/project/inventory.md`, `context.md`, `conventions.md`,
+`architecture.md`, and `decisions.md`. The command is deterministic and does
+not invoke an AI model.
+
 ### `productize setup`
 
 Install core workflow skills into target agents plus any setup assets shipped by enabled extensions.

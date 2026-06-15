@@ -9,6 +9,21 @@ End-to-end walkthrough of the Productize development pipeline from setup through
 3. **Install optional ideation extension when needed.** To use `/idea-forge`, run `productize ext install --yes itseffi/productize --remote github --ref <tag> --subdir extensions/idea-forge`, then `productize ext enable idea-forge`, then `productize setup` again.
 4. **Configure workspace (optional).** Create `.productize/config.toml` to set default IDE, model, and other preferences. Read `config-reference.md` for all fields.
 
+## Phase 0: Existing Project Adoption (Recommended for Mature Repos)
+
+**Command:** `productize init existing [path]`
+
+Use before PRD creation when the repository already has meaningful structure,
+docs, conventions, or prior Productize workflows.
+
+1. Run `productize init existing` from the workspace root, or pass an explicit path.
+2. Review generated docs under `.productize/project/`.
+3. Re-run when repo structure, commands, conventions, ADRs, or shared workflow memory changes.
+
+**Output:** `inventory.md`, `context.md`, `conventions.md`, `architecture.md`, and `decisions.md`.
+
+The command is deterministic and does not invoke an AI model.
+
 ## Phase 1: Ideation (Optional)
 
 **Skill:** `/idea-forge [feature-idea]`

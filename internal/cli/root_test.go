@@ -33,6 +33,7 @@ func TestRootCommandShowsHelpAndWorkflowSubcommands(t *testing.T) {
 	}
 
 	required := []string{
+		"productize init",
 		"productize setup",
 		"productize agents",
 		"productize upgrade",
@@ -44,6 +45,7 @@ func TestRootCommandShowsHelpAndWorkflowSubcommands(t *testing.T) {
 		"productize runs",
 		"productize sync",
 		"productize archive",
+		"init",
 		"setup",
 		"agents",
 		"upgrade",
@@ -531,7 +533,7 @@ func TestHiddenMCPServeCommandIsRegisteredButHidden(t *testing.T) {
 	}
 }
 
-func TestREADMEExecDocumentationMatchesCurrentContract(t *testing.T) {
+func TestREADMEDocumentationMatchesCurrentContract(t *testing.T) {
 	t.Parallel()
 
 	readmePath := mustCLIRepoRootPath(t, "README.md")
@@ -542,18 +544,22 @@ func TestREADMEExecDocumentationMatchesCurrentContract(t *testing.T) {
 
 	content := string(body)
 	required := []string{
-		`## Ad Hoc Exec`,
-		"productize exec \"Summarize the current repository changes\"",
-		"productize exec --prompt-file prompt.md",
-		"cat prompt.md | productize exec --format json",
-		"productize exec --persist \"Review the latest changes\"",
-		"~/.productize/runs/<run-id>/run.db",
-		"~/.productize/runs/<run-id>/run.json",
-		"~/.productize/runs/<run-id>/events.jsonl",
-		"~/.productize/runs/<run-id>/turns/0001/prompt.md",
-		"~/.productize/runs/<run-id>/turns/0001/result.json",
-		"flags > workspace [exec] > workspace [defaults] > global [exec] > global [defaults] > built-in defaults",
-		"[exec]",
+		"# Productize",
+		"npm install -g @productize/cli",
+		"productize setup --agent claude --agent codex --yes",
+		"productize init existing",
+		".productize/project/",
+		"inventory.md",
+		"context.md",
+		"decisions.md",
+		"`create-prd`",
+		"`create-techspec`",
+		"`create-tasks`",
+		"`_tasks.md`",
+		"productize tasks run <slug>",
+		"productize reviews fetch <slug> --pr 123",
+		"productize exec [prompt]",
+		"~/.productize/db/global.db",
 		"`copilot`",
 		"`cursor-agent`",
 	}
@@ -567,6 +573,7 @@ func TestREADMEExecDocumentationMatchesCurrentContract(t *testing.T) {
 		".tmp/codex-prompts",
 		"Agent: `claude`, `codex`, `cursor`, `droid`, `opencode`, `pi`",
 		"| `--tail-lines`               | `30`",
+		"`tasks.md`",
 	}
 	for _, snippet := range forbidden {
 		if strings.Contains(content, snippet) {
@@ -636,15 +643,14 @@ func TestDaemonDocsUseCurrentCommandSurface(t *testing.T) {
 	}
 	readmeContent := string(readme)
 	requiredREADME := []string{
-		"productize tasks validate --name user-auth",
-		"productize tasks run user-auth --ide claude",
-		"productize reviews fetch user-auth --provider coderabbit --pr 42",
-		"productize reviews fix user-auth --ide claude --concurrent 2 --batch-size 3",
-		"productize daemon start",
+		"productize init existing",
+		"productize tasks run <slug>",
+		"productize reviews fetch <slug> --pr 123",
+		"productize reviews fix <slug>",
 		"productize daemon status",
-		"productize runs attach <run-id>",
 		"productize runs watch <run-id>",
-		"~/.productize/runs/",
+		"productize workspaces list",
+		"~/.productize/db/global.db",
 	}
 	for _, snippet := range requiredREADME {
 		if !strings.Contains(readmeContent, snippet) {
@@ -656,7 +662,11 @@ func TestDaemonDocsUseCurrentCommandSurface(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read architecture doc: %v", err)
 	}
-	if !containsAll(string(architecture), "~/.productize/runs/<run-id>/run.db", "hook_runs") {
+	if !containsAll(
+		string(architecture),
+		"~/.productize/runs/<run-id>/run.db",
+		"Every hook dispatch and Host API call",
+	) {
 		t.Fatalf("expected architecture doc to describe daemon run audit storage")
 	}
 

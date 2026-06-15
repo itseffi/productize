@@ -66,12 +66,14 @@ You MUST create a task for each phase and complete them in order:
    - Use `.productize/tasks/<slug>/` as the target directory.
    - If `_idea.md` exists in the target directory, read it as primary context input.
    - If `_prd.md` already exists in the target directory, read it and operate in update mode.
+   - If `.productize/project/context.md`, `.productize/project/conventions.md`, or `.productize/project/decisions.md` exists, read those files as durable existing-project context before research.
    - If the directory does not exist, create it.
    - Create `.productize/tasks/<slug>/adrs/` directory if it does not exist.
 
 2. Discover context through parallel research. You MUST perform BOTH tracks before asking any questions.
 
    **Track A — Codebase exploration** (REQUIRED):
+   - Start with `.productize/project/context.md`, `.productize/project/conventions.md`, and `.productize/project/decisions.md` when present.
    - Search the codebase for files, patterns, and features related to the user's request.
    - Look for existing implementations, data models, and integration points that are relevant.
    - Summarize what you found in 3-5 bullet points.

@@ -2,6 +2,8 @@ package prompt
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -185,6 +187,53 @@ complexity: low
 	for _, snippet := range forbiddenSnippets {
 		if strings.Contains(promptText, snippet) {
 			t.Fatalf("expected PRD prompt to omit %q", snippet)
+		}
+	}
+}
+
+func TestBuildPRDTaskPromptIncludesProjectKnowledgeWhenPresent(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	projectDir := model.ProjectBaseDirForWorkspace(root)
+	if err := os.MkdirAll(projectDir, 0o755); err != nil {
+		t.Fatalf("mkdir project dir: %v", err)
+	}
+	for _, path := range []string{
+		model.ProjectContextPathForWorkspace(root),
+		model.ProjectConventionsPathForWorkspace(root),
+		model.ProjectDecisionsPathForWorkspace(root),
+	} {
+		if err := os.WriteFile(path, []byte("# Project Knowledge\n"), 0o644); err != nil {
+			t.Fatalf("write project knowledge %s: %v", path, err)
+		}
+	}
+
+	taskPath := filepath.Join(root, ".productize", "tasks", "demo", "task_1.md")
+	task := model.IssueEntry{
+		Name:    "task_1.md",
+		AbsPath: taskPath,
+		Content: `---
+status: pending
+title: Example
+type: backend
+complexity: low
+---
+
+# Task 1: Example
+`,
+	}
+
+	promptText := buildPRDTaskPrompt(task, false, nil)
+	for _, snippet := range []string{
+		"## Project Knowledge",
+		"Project context: `" + model.ProjectContextPathForWorkspace(root) + "`",
+		"Project conventions: `" + model.ProjectConventionsPathForWorkspace(root) + "`",
+		"Project decisions: `" + model.ProjectDecisionsPathForWorkspace(root) + "`",
+		"Read these project knowledge files before implementation.",
+	} {
+		if !strings.Contains(promptText, snippet) {
+			t.Fatalf("expected PRD prompt to include %q\n%s", snippet, promptText)
 		}
 	}
 }

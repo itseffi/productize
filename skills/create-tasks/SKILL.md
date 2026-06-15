@@ -21,6 +21,7 @@ Decompose requirements into detailed, actionable task files with codebase-inform
    - Otherwise use the built-in defaults: `frontend`, `backend`, `docs`, `test`, `infra`, `refactor`, `chore`, `bugfix`.
 
 2. Load context.
+   - If `.productize/project/context.md`, `.productize/project/conventions.md`, or `.productize/project/decisions.md` exists, read those files first as durable existing-project context.
    - Read `_prd.md` and `_techspec.md` from `.productize/tasks/<name>/`.
    - Read existing ADRs from `.productize/tasks/<name>/adrs/` to understand the decision context behind requirements and design choices.
    - If `_techspec.md` is missing:
@@ -31,6 +32,7 @@ Decompose requirements into detailed, actionable task files with codebase-inform
      - Explicitly call out missing implementation detail gaps in the task body instead of inventing specifics.
    - If both `_prd.md` and `_techspec.md` are missing, stop and ask the user to create at least one first.
    - Spawn an Agent tool call to explore the codebase for files to create or modify, test patterns, and coding conventions.
+   - Use project knowledge files to seed exploration; verify relevant facts against the current repository before writing task details.
 
 3. Break down into tasks.
    - Decompose implementation sections from the TechSpec into granular, independently implementable tasks.

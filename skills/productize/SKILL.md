@@ -84,6 +84,7 @@ Use the smallest entry point that owns the cadence:
 
 **Playbooks**
 
+- `/productize adopt`: existing repository adoption. Run `productize init existing`, read generated `.productize/project/` context, then recommend the next workflow route.
 - `/productize-0-1`: new bet or new capability; closes at ship gate, pivot, pause, or kill.
 - `/productize-operate`: production deploy; continuous operating loop that does not close.
 - `/productize-grow`: stable product with activation evidence; closes when the growth target is hit or the strategy pivots.
@@ -113,6 +114,7 @@ Use the smallest entry point that owns the cadence:
 | User intent | Route | Signals |
 |---|---|---|
 | I have an idea | Think | thesis framing, opportunity, wedge |
+| I need to use Productize on an existing repo | Adopt Existing Project | adopt, existing project, mature repo, repo context, project memory |
 | I need positioning/growth | Strategize / Growth | positioning, brand, PMF, AARRR, CAC/LTV |
 | I need a PRD/spec | Plan / Build With AI | PRDs, requirements, technical handoff, implementation plan |
 | I need research | Discover | JTBD, interviews, assumptions, ICP, insight synthesis |
@@ -139,6 +141,7 @@ Use the smallest entry point that owns the cadence:
 
 1. Classify the user's persona, product stage, artifact mode, evidence state, and
    decision mode.
+   - If the user asks to adopt, onboard, or initialize Productize for an existing repository, route to `/productize adopt`: run `productize init existing`, read `.productize/project/context.md`, `.productize/project/conventions.md`, and `.productize/project/decisions.md`, then recommend the next workflow route.
 2. Route to the narrowest Productize skill that can produce the artifact or build
    step. If the request spans stages, sequence the skills and explain the order.
 3. Use existing context first: attached docs, repo files, meeting notes, research,
