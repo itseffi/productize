@@ -212,6 +212,33 @@ func TestRunsPurgeCommandRemovesTerminalRunArtifactsOldestFirst(t *testing.T) {
 	}
 }
 
+func TestRunsPurgeCommandHonorsCanceledCommandContext(t *testing.T) {
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+
+	paths, err := productizeconfig.ResolveHomePaths()
+	if err != nil {
+		t.Fatalf("ResolveHomePaths() error = %v", err)
+	}
+	if err := productizeconfig.EnsureHomeLayout(paths); err != nil {
+		t.Fatalf("EnsureHomeLayout() error = %v", err)
+	}
+	withWorkingDir(t, t.TempDir())
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	cmd := NewRootCommand()
+	cmd.SetContext(ctx)
+	output, err := executeCommandCombinedOutput(cmd, nil, "runs", "purge")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("runs purge error = %v, want context.Canceled\noutput:\n%s", err, output)
+	}
+	if strings.Contains(output, "purged") {
+		t.Fatalf("expected canceled runs purge to skip the sweep, got output:\n%s", output)
+	}
+}
+
 func TestExecCommandWithInstalledWorkspaceExtensionStaysEphemeralWithoutFlag(t *testing.T) {
 	workspaceRoot, recordPath := prepareWorkspaceExtensionFixtureForCLI(t, "normal")
 	withWorkingDir(t, workspaceRoot)
