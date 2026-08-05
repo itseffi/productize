@@ -183,6 +183,7 @@ type WorkspaceSyncResult = contract.WorkspaceSyncResult
 type WorkflowSummary = contract.WorkflowSummary
 type TaskItem = contract.TaskItem
 type ValidationSuccess = contract.ValidationSuccess
+type ProjectKnowledgeRefreshResult = contract.ProjectKnowledgeRefreshResult
 type ArchiveRequest = contract.WorkflowArchiveRequest
 type ArchiveResult = contract.ArchiveResult
 

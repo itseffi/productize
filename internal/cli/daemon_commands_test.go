@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	apicore "github.com/itseffi/productize/internal/api/core"
 	productizeconfig "github.com/itseffi/productize/internal/config"
 	core "github.com/itseffi/productize/internal/core"
+	"github.com/itseffi/productize/internal/core/model"
 	"github.com/itseffi/productize/internal/daemon"
 	"github.com/spf13/cobra"
 )
@@ -1911,6 +1913,14 @@ func TestSyncCommandUsesDaemonBackedRequestAndJSONOutput(t *testing.T) {
 			Target:            filepath.Join(workspaceRoot, ".productize", "tasks", "demo"),
 			WorkflowsScanned:  1,
 			TaskItemsUpserted: 3,
+			ProjectKnowledge: &apicore.ProjectKnowledgeRefreshResult{
+				Updated:        []string{".productize/project/decisions.md"},
+				Unchanged:      []string{},
+				Skipped:        []string{".productize/project/architecture.md"},
+				Warnings:       []string{"architecture.md is protected"},
+				SourceChecksum: "sync-checksum",
+				Degraded:       true,
+			},
 		},
 	}
 	installTestCLIReadyDaemonBootstrap(t, client)
@@ -1938,6 +1948,47 @@ func TestSyncCommandUsesDaemonBackedRequestAndJSONOutput(t *testing.T) {
 	}
 	if payload.WorkflowSlug != "demo" || payload.WorkflowsScanned != 1 || payload.TaskItemsUpserted != 3 {
 		t.Fatalf("unexpected sync payload: %#v", payload)
+	}
+	if payload.ProjectKnowledge == nil || !payload.ProjectKnowledge.Degraded ||
+		payload.ProjectKnowledge.SourceChecksum != "sync-checksum" ||
+		len(payload.ProjectKnowledge.Updated) != 1 || len(payload.ProjectKnowledge.Skipped) != 1 ||
+		len(payload.ProjectKnowledge.Warnings) != 1 {
+		t.Fatalf("unexpected sync project knowledge payload: %#v", payload.ProjectKnowledge)
+	}
+}
+
+func TestSyncCommandTextOutputSurfacesProjectKnowledgeState(t *testing.T) {
+	t.Parallel()
+
+	cmd := &cobra.Command{}
+	var output bytes.Buffer
+	cmd.SetOut(&output)
+	result := apicore.SyncResult{
+		Target: "demo",
+		ProjectKnowledge: &apicore.ProjectKnowledgeRefreshResult{
+			Updated:        []string{".productize/project/decisions.md"},
+			Unchanged:      []string{".productize/project/context.md"},
+			Skipped:        []string{".productize/project/architecture.md"},
+			Warnings:       []string{"architecture.md is protected"},
+			SourceChecksum: "sync-checksum",
+			Degraded:       true,
+		},
+	}
+
+	if err := writeSyncOutput(cmd, operatorOutputFormatText, result); err != nil {
+		t.Fatalf("writeSyncOutput() error = %v", err)
+	}
+	for _, line := range []string{
+		"Project knowledge status: degraded",
+		"Project knowledge source checksum: sync-checksum",
+		"Project knowledge updated: .productize/project/decisions.md",
+		"Project knowledge unchanged: .productize/project/context.md",
+		"Project knowledge skipped: .productize/project/architecture.md",
+		"Project knowledge warning: architecture.md is protected",
+	} {
+		if !strings.Contains(output.String(), line+"\n") {
+			t.Fatalf("sync output missing %q:\n%s", line, output.String())
+		}
 	}
 }
 
@@ -2055,5 +2106,107 @@ func TestArchiveCommandWorkspaceWideUsesFilesystemWhenDaemonCatalogIsEmpty(t *te
 	}
 	if payload.SkippedReasons["beta"] == "" {
 		t.Fatalf("expected skip reason for beta, got %#v", payload.SkippedReasons)
+	}
+}
+
+func TestArchiveCommandWorkspaceWideAggregatesProjectKnowledgeDeterministically(t *testing.T) {
+	t.Parallel()
+
+	workspaceRoot := t.TempDir()
+	for _, slug := range []string{"alpha", "beta"} {
+		if err := os.MkdirAll(filepath.Join(workspaceRoot, ".productize", "tasks", slug), 0o755); err != nil {
+			t.Fatalf("mkdir workflow dir %q: %v", slug, err)
+		}
+	}
+	withWorkingDir(t, workspaceRoot)
+
+	client := &stubDaemonCommandClient{
+		health: apicore.DaemonHealth{Ready: true},
+		archiveBySlug: map[string]apicore.ArchiveResult{
+			"alpha": {
+				Archived: true,
+				ProjectKnowledge: &apicore.ProjectKnowledgeRefreshResult{
+					Updated:        []string{"decisions.md", "architecture.md"},
+					Unchanged:      []string{"context.md"},
+					Skipped:        []string{},
+					Warnings:       []string{"protected conventions.md"},
+					SourceChecksum: "checksum-alpha",
+				},
+			},
+			"beta": {
+				Archived: true,
+				ProjectKnowledge: &apicore.ProjectKnowledgeRefreshResult{
+					Updated:        []string{"architecture.md", "constraints.md"},
+					Unchanged:      []string{"context.md"},
+					Skipped:        []string{"conventions.md", "conventions.md"},
+					Warnings:       []string{"protected conventions.md", "refresh degraded"},
+					SourceChecksum: "checksum-beta",
+					Degraded:       true,
+				},
+			},
+		},
+	}
+	installTestCLIReadyDaemonBootstrap(t, client)
+
+	output, err := executeCommandCombinedOutput(newArchiveCommand(newLazyRootDispatcher()), nil, "--format", "json")
+	if err != nil {
+		t.Fatalf("execute archive: %v\noutput:\n%s", err, output)
+	}
+	var payload core.ArchiveResult
+	if err := json.Unmarshal([]byte(output), &payload); err != nil {
+		t.Fatalf("decode archive payload: %v\noutput:\n%s", err, output)
+	}
+	if payload.ProjectKnowledge == nil {
+		t.Fatalf("archive project knowledge = nil, want aggregate: %#v", payload)
+	}
+	if got, want := payload.ProjectKnowledge.Updated,
+		[]string{"architecture.md", "constraints.md", "decisions.md"}; !slices.Equal(got, want) {
+		t.Fatalf("updated project knowledge = %#v, want %#v", got, want)
+	}
+	if got, want := payload.ProjectKnowledge.Unchanged, []string{"context.md"}; !slices.Equal(got, want) {
+		t.Fatalf("unchanged project knowledge = %#v, want %#v", got, want)
+	}
+	if got, want := payload.ProjectKnowledge.Skipped, []string{"conventions.md"}; !slices.Equal(got, want) {
+		t.Fatalf("skipped project knowledge = %#v, want %#v", got, want)
+	}
+	if got, want := payload.ProjectKnowledge.Warnings,
+		[]string{"protected conventions.md", "refresh degraded"}; !slices.Equal(got, want) {
+		t.Fatalf("project knowledge warnings = %#v, want %#v", got, want)
+	}
+	if !payload.ProjectKnowledge.Degraded || payload.ProjectKnowledge.SourceChecksum != "checksum-beta" {
+		t.Fatalf(
+			"archive project knowledge status = %#v, want final checksum and degraded state",
+			payload.ProjectKnowledge,
+		)
+	}
+}
+
+func TestArchiveTextOutputSurfacesProjectKnowledgeState(t *testing.T) {
+	t.Parallel()
+
+	cmd := &cobra.Command{}
+	var output bytes.Buffer
+	cmd.SetOut(&output)
+	result := &core.ArchiveResult{
+		ProjectKnowledge: &model.ProjectKnowledgeRefreshResult{
+			Updated:        []string{".productize/project/decisions.md"},
+			Warnings:       []string{"refresh failed"},
+			SourceChecksum: "archive-checksum",
+			Degraded:       true,
+		},
+	}
+
+	if err := writeArchiveOutput(cmd, operatorOutputFormatText, result); err != nil {
+		t.Fatalf("writeArchiveOutput() error = %v", err)
+	}
+	for _, line := range []string{
+		"Project knowledge status: degraded",
+		"Project knowledge source checksum: archive-checksum",
+		"Project knowledge updated: .productize/project/decisions.md",
+		"Project knowledge warning: refresh failed",
+	} {
+		if !strings.Contains(output.String(), line+"\n") {
+			t.Fatalf("archive output missing %q:\n%s", line, output.String())
+		}
 	}
 }

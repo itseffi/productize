@@ -215,6 +215,9 @@
                     "forced": {
                         "type": "boolean"
                     },
+                    "project_knowledge": {
+                        "$ref": "#/components/schemas/ProjectKnowledgeRefreshResult"
+                    },
                     "resolved_review_issues": {
                         "type": "integer"
                     }
@@ -397,6 +400,42 @@
                     }
                 },
                 "required": ["document"],
+                "type": "object"
+            },
+            "ProjectKnowledgeRefreshResult": {
+                "properties": {
+                    "degraded": {
+                        "type": "boolean"
+                    },
+                    "skipped": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "source_checksum": {
+                        "type": "string"
+                    },
+                    "unchanged": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "updated": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "warnings": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": ["degraded", "skipped", "source_checksum", "unchanged", "updated", "warnings"],
                 "type": "object"
             },
             "ReviewDetailPayload": {
@@ -1211,6 +1250,9 @@
                             "type": "string"
                         },
                         "type": "array"
+                    },
+                    "project_knowledge": {
+                        "$ref": "#/components/schemas/ProjectKnowledgeRefreshResult"
                     },
                     "review_issues_upserted": {
                         "type": "integer"

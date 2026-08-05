@@ -14,9 +14,13 @@ Always inspect existing context before recommending a route:
 
 1. Read `.productize/project/context.md` when it exists.
 2. Read `.productize/project/conventions.md` when it exists.
-3. Read `.productize/project/decisions.md` when it exists.
-4. Inspect `.productize/tasks/` for active workflow artifacts.
-5. Treat tactical skills as internal implementation details unless the user asks
+3. Read `.productize/project/architecture.md` when it exists.
+4. Read `.productize/project/decisions.md` when it exists.
+5. Read `.productize/project/constraints.md` when it exists.
+6. Read `.productize/project/manual.md` when it exists; it contains human-authored
+   additions outside the generated project knowledge read models.
+7. Inspect `.productize/tasks/` for active workflow artifacts.
+8. Treat tactical skills as internal implementation details unless the user asks
    for a specific skill by name.
 
 ## Route Selection

@@ -549,7 +549,6 @@ func TestREADMEDocumentationMatchesCurrentContract(t *testing.T) {
 		"productize setup --agent claude --agent codex --yes",
 		"productize init existing",
 		".productize/project/",
-		"inventory.md",
 		"context.md",
 		"decisions.md",
 		"`create-prd`",

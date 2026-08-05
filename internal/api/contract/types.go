@@ -205,12 +205,24 @@ type ValidationSuccess struct {
 	CheckedAt time.Time `json:"checked_at,omitempty"`
 }
 
+// ProjectKnowledgeRefreshResult reports the state of canonical project
+// knowledge after a lifecycle refresh.
+type ProjectKnowledgeRefreshResult struct {
+	Updated        []string `json:"updated"`
+	Unchanged      []string `json:"unchanged"`
+	Skipped        []string `json:"skipped"`
+	Warnings       []string `json:"warnings"`
+	SourceChecksum string   `json:"source_checksum"`
+	Degraded       bool     `json:"degraded"`
+}
+
 type ArchiveResult struct {
-	Archived             bool       `json:"archived"`
-	ArchivedAt           *time.Time `json:"archived_at,omitempty"`
-	Forced               bool       `json:"forced,omitempty"`
-	CompletedTasks       int        `json:"completed_tasks,omitempty"`
-	ResolvedReviewIssues int        `json:"resolved_review_issues,omitempty"`
+	Archived             bool                           `json:"archived"`
+	ArchivedAt           *time.Time                     `json:"archived_at,omitempty"`
+	Forced               bool                           `json:"forced,omitempty"`
+	CompletedTasks       int                            `json:"completed_tasks,omitempty"`
+	ResolvedReviewIssues int                            `json:"resolved_review_issues,omitempty"`
+	ProjectKnowledge     *ProjectKnowledgeRefreshResult `json:"project_knowledge,omitempty"`
 }
 
 type ReviewFetchResult struct {
@@ -488,21 +500,22 @@ type RunEventPage struct {
 }
 
 type SyncResult struct {
-	WorkspaceID            string     `json:"workspace_id,omitempty"`
-	WorkflowSlug           string     `json:"workflow_slug,omitempty"`
-	SyncedAt               *time.Time `json:"synced_at,omitempty"`
-	Target                 string     `json:"target,omitempty"`
-	WorkflowsScanned       int        `json:"workflows_scanned,omitempty"`
-	WorkflowsPruned        int        `json:"workflows_pruned,omitempty"`
-	SnapshotsUpserted      int        `json:"snapshots_upserted,omitempty"`
-	TaskItemsUpserted      int        `json:"task_items_upserted,omitempty"`
-	ReviewRoundsUpserted   int        `json:"review_rounds_upserted,omitempty"`
-	ReviewIssuesUpserted   int        `json:"review_issues_upserted,omitempty"`
-	CheckpointsUpdated     int        `json:"checkpoints_updated,omitempty"`
-	LegacyArtifactsRemoved int        `json:"legacy_artifacts_removed,omitempty"`
-	SyncedPaths            []string   `json:"synced_paths,omitempty"`
-	PrunedWorkflows        []string   `json:"pruned_workflows,omitempty"`
-	Warnings               []string   `json:"warnings,omitempty"`
+	WorkspaceID            string                         `json:"workspace_id,omitempty"`
+	WorkflowSlug           string                         `json:"workflow_slug,omitempty"`
+	SyncedAt               *time.Time                     `json:"synced_at,omitempty"`
+	Target                 string                         `json:"target,omitempty"`
+	WorkflowsScanned       int                            `json:"workflows_scanned,omitempty"`
+	WorkflowsPruned        int                            `json:"workflows_pruned,omitempty"`
+	SnapshotsUpserted      int                            `json:"snapshots_upserted,omitempty"`
+	TaskItemsUpserted      int                            `json:"task_items_upserted,omitempty"`
+	ReviewRoundsUpserted   int                            `json:"review_rounds_upserted,omitempty"`
+	ReviewIssuesUpserted   int                            `json:"review_issues_upserted,omitempty"`
+	CheckpointsUpdated     int                            `json:"checkpoints_updated,omitempty"`
+	LegacyArtifactsRemoved int                            `json:"legacy_artifacts_removed,omitempty"`
+	SyncedPaths            []string                       `json:"synced_paths,omitempty"`
+	PrunedWorkflows        []string                       `json:"pruned_workflows,omitempty"`
+	Warnings               []string                       `json:"warnings,omitempty"`
+	ProjectKnowledge       *ProjectKnowledgeRefreshResult `json:"project_knowledge,omitempty"`
 }
 
 type DaemonStatusResponse struct {

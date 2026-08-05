@@ -49,11 +49,11 @@ func TestInitExistingWritesProjectKnowledgeForExplicitPath(t *testing.T) {
 		t.Fatalf("expected text output to include promoted ADR count\n%s", output)
 	}
 	for _, name := range []string{
-		model.ProjectInventoryFileName,
 		model.ProjectContextFileName,
 		model.ProjectConventionsName,
 		model.ProjectArchitectureName,
 		model.ProjectDecisionsFileName,
+		model.ProjectConstraintsName,
 	} {
 		path := filepath.Join(model.ProjectBaseDirForWorkspace(root), name)
 		content, err := os.ReadFile(path)

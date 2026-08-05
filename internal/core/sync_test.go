@@ -9,10 +9,238 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	productizeconfig "github.com/itseffi/productize/internal/config"
 	"github.com/itseffi/productize/internal/store"
 )
+
+func TestSyncRefreshesProjectKnowledgeWithoutNeedlessRewrites(t *testing.T) {
+	workspaceRoot := t.TempDir()
+	setSyncTestHome(t)
+
+	workflowDir := filepath.Join(workspaceRoot, ".productize", "tasks", "project-brain")
+	writeSyncWorkflowFile(t, workflowDir, "task_01.md", taskBody("pending", "Build project brain"))
+	writeSyncWorkflowFile(t, workflowDir, filepath.Join("adrs", "adr-001.md"), strings.Join([]string{
+		"# ADR-001: Keep project knowledge durable",
+		"",
+		"## Status",
+		"",
+		"Accepted",
+		"",
+		"## Date",
+		"",
+		"2026-08-05",
+		"",
+		"## Decision",
+		"",
+		"Regenerate project knowledge from workflow artifacts.",
+		"",
+		"## Consequences",
+		"",
+		"Future workflows inherit accepted decisions.",
+		"",
+		"### Risks",
+		"",
+		"- Stale generated knowledge must be reported.",
+		"",
+	}, "\n"))
+	writeSyncWorkflowFile(t, workflowDir, filepath.Join("memory", "MEMORY.md"), strings.Join([]string{
+		"# Workflow Memory",
+		"",
+		"## Shared Decisions",
+		"",
+		"- Project knowledge is a derived read model.",
+		"",
+		"## Shared Learnings",
+		"",
+		"- Sync is the repair path for stale knowledge.",
+		"",
+		"## Open Risks",
+		"",
+		"- Protected generated paths can leave knowledge degraded.",
+		"",
+	}, "\n"))
+
+	first, err := Sync(context.Background(), SyncConfig{TasksDir: workflowDir})
+	if err != nil {
+		t.Fatalf("Sync(first): %v", err)
+	}
+	if first.ProjectKnowledge == nil || first.ProjectKnowledge.Degraded {
+		t.Fatalf("expected a healthy project knowledge refresh, got %#v", first.ProjectKnowledge)
+	}
+	if first.ProjectKnowledge.SourceChecksum == "" {
+		t.Fatal("expected project knowledge source checksum")
+	}
+
+	decisionsPath := filepath.Join(workspaceRoot, ".productize", "project", "decisions.md")
+	decisions := mustReadFile(t, decisionsPath)
+	for _, want := range []string{
+		"Regenerate project knowledge from workflow artifacts.",
+		"Future workflows inherit accepted decisions.",
+		"Project knowledge is a derived read model.",
+	} {
+		if !strings.Contains(decisions, want) {
+			t.Fatalf("expected decisions.md to contain %q\n%s", want, decisions)
+		}
+	}
+
+	constraintsPath := filepath.Join(workspaceRoot, ".productize", "project", "constraints.md")
+	constraints := mustReadFile(t, constraintsPath)
+	for _, want := range []string{
+		"Stale generated knowledge must be reported.",
+		"Protected generated paths can leave knowledge degraded.",
+	} {
+		if !strings.Contains(constraints, want) {
+			t.Fatalf("expected constraints.md to contain %q\n%s", want, constraints)
+		}
+	}
+
+	contextPath := filepath.Join(workspaceRoot, ".productize", "project", "context.md")
+	if contextBody := mustReadFile(t, contextPath); strings.Contains(contextBody, workspaceRoot) {
+		t.Fatalf("expected portable context without absolute workspace root\n%s", contextBody)
+	}
+
+	stableTime := time.Date(2026, 8, 5, 10, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(decisionsPath, stableTime, stableTime); err != nil {
+		t.Fatalf("Chtimes(decisions.md): %v", err)
+	}
+
+	second, err := Sync(context.Background(), SyncConfig{TasksDir: workflowDir})
+	if err != nil {
+		t.Fatalf("Sync(second): %v", err)
+	}
+	if second.ProjectKnowledge == nil || second.ProjectKnowledge.Degraded {
+		t.Fatalf("expected a healthy idempotent refresh, got %#v", second.ProjectKnowledge)
+	}
+	if len(second.ProjectKnowledge.Updated) != 0 {
+		t.Fatalf("expected no rewritten knowledge documents, got %#v", second.ProjectKnowledge.Updated)
+	}
+	if !containsSuffix(second.ProjectKnowledge.Unchanged, "decisions.md") {
+		t.Fatalf("expected decisions.md to be unchanged, got %#v", second.ProjectKnowledge.Unchanged)
+	}
+	info, err := os.Stat(decisionsPath)
+	if err != nil {
+		t.Fatalf("Stat(decisions.md): %v", err)
+	}
+	if !info.ModTime().Equal(stableTime) {
+		t.Fatalf("decisions.md modtime = %s, want unchanged %s", info.ModTime(), stableTime)
+	}
+
+	writeSyncWorkflowFile(t, workflowDir, filepath.Join("adrs", "adr-001.md"), strings.Join([]string{
+		"# ADR-001: Keep project knowledge durable",
+		"",
+		"## Status",
+		"",
+		"Accepted",
+		"",
+		"## Date",
+		"",
+		"2026-08-05",
+		"",
+		"## Decision",
+		"",
+		"Regenerate changed project knowledge from workflow artifacts.",
+		"",
+		"## Consequences",
+		"",
+		"Future workflows inherit the refreshed decision content.",
+		"",
+		"### Risks",
+		"",
+		"- Failed refreshes must remain observable.",
+		"",
+	}, "\n"))
+	writeSyncWorkflowFile(t, workflowDir, filepath.Join("memory", "MEMORY.md"), strings.Join([]string{
+		"# Workflow Memory",
+		"",
+		"## Shared Decisions",
+		"",
+		"- Project knowledge remains a derived read model.",
+		"",
+		"## Shared Learnings",
+		"",
+		"- Sync promotes memory changes into future workflow context.",
+		"",
+		"## Open Risks",
+		"",
+		"- Protected generated paths can leave refreshed knowledge degraded.",
+		"",
+	}, "\n"))
+
+	third, err := Sync(context.Background(), SyncConfig{TasksDir: workflowDir})
+	if err != nil {
+		t.Fatalf("Sync(third after source changes): %v", err)
+	}
+	if third.ProjectKnowledge == nil || third.ProjectKnowledge.Degraded {
+		t.Fatalf("expected a healthy refresh after source changes, got %#v", third.ProjectKnowledge)
+	}
+	if third.ProjectKnowledge.SourceChecksum == second.ProjectKnowledge.SourceChecksum {
+		t.Fatal("expected source checksum to change after ADR and memory updates")
+	}
+	for _, name := range []string{"context.md", "decisions.md", "constraints.md"} {
+		if !containsSuffix(third.ProjectKnowledge.Updated, name) {
+			t.Fatalf("expected %s to update after source changes: %#v", name, third.ProjectKnowledge.Updated)
+		}
+	}
+	for path, want := range map[string]string{
+		decisionsPath:   "Regenerate changed project knowledge from workflow artifacts.",
+		constraintsPath: "Failed refreshes must remain observable.",
+		contextPath:     "Sync promotes memory changes into future workflow context.",
+	} {
+		if content := mustReadFile(t, path); !strings.Contains(content, want) {
+			t.Fatalf("expected %s to contain refreshed content %q\n%s", path, want, content)
+		}
+	}
+}
+
+func TestSyncRepairsProjectKnowledgeFromArchivedOnlyWorkspace(t *testing.T) {
+	workspaceRoot := t.TempDir()
+	setSyncTestHome(t)
+
+	tasksRoot := filepath.Join(workspaceRoot, ".productize", "tasks")
+	archivedDir := filepath.Join(tasksRoot, "_archived", "1700000000-project-brain")
+	writeSyncWorkflowFile(t, archivedDir, filepath.Join("adrs", "adr-001.md"), strings.Join([]string{
+		"# ADR-001: Retain archived-only knowledge",
+		"",
+		"## Status",
+		"",
+		"Accepted",
+		"",
+		"## Decision",
+		"",
+		"Sync repairs knowledge even when no active workflow remains.",
+		"",
+	}, "\n"))
+	writeSyncWorkflowFile(t, archivedDir, filepath.Join("memory", "MEMORY.md"), strings.Join([]string{
+		"# Workflow Memory",
+		"",
+		"## Shared Decisions",
+		"",
+		"- Archived workflows remain project context.",
+		"",
+	}, "\n"))
+
+	result, err := Sync(context.Background(), SyncConfig{RootDir: tasksRoot})
+	if err != nil {
+		t.Fatalf("Sync(archived-only): %v", err)
+	}
+	if result.WorkflowsScanned != 0 {
+		t.Fatalf("WorkflowsScanned = %d, want 0 active workflows", result.WorkflowsScanned)
+	}
+	if result.ProjectKnowledge == nil || result.ProjectKnowledge.Degraded {
+		t.Fatalf("expected archived-only knowledge repair, got %#v", result.ProjectKnowledge)
+	}
+	decisions := mustReadFile(t, filepath.Join(workspaceRoot, ".productize", "project", "decisions.md"))
+	for _, want := range []string{
+		"Sync repairs knowledge even when no active workflow remains.",
+		"Archived workflows remain project context.",
+	} {
+		if !strings.Contains(decisions, want) {
+			t.Fatalf("expected archived-only decisions to contain %q\n%s", want, decisions)
+		}
+	}
+}
 
 func TestSyncTaskMetadataSyncsSingleWorkflowIntoGlobalDBWithoutMutatingArtifacts(t *testing.T) {
 	workspaceRoot := t.TempDir()

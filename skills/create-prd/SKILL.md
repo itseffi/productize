@@ -66,14 +66,21 @@ You MUST create a task for each phase and complete them in order:
    - Use `.productize/tasks/<slug>/` as the target directory.
    - If `_idea.md` exists in the target directory, read it as primary context input.
    - If `_prd.md` already exists in the target directory, read it and operate in update mode.
-   - If `.productize/project/context.md`, `.productize/project/conventions.md`, or `.productize/project/decisions.md` exists, read those files as durable existing-project context before research.
+   - Read every existing canonical project knowledge document before research:
+     - `.productize/project/context.md`
+     - `.productize/project/conventions.md`
+     - `.productize/project/architecture.md`
+     - `.productize/project/decisions.md`
+     - `.productize/project/constraints.md`
+   - Read `.productize/project/manual.md` when present for human-authored additions that are intentionally kept outside the generated read models.
+   - Treat architecture, decisions, and constraints as feasibility and product-boundary context only. Do not copy technical implementation details into the PRD or turn them into implementation requirements.
    - If the directory does not exist, create it.
    - Create `.productize/tasks/<slug>/adrs/` directory if it does not exist.
 
 2. Discover context through parallel research. You MUST perform BOTH tracks before asking any questions.
 
    **Track A — Codebase exploration** (REQUIRED):
-   - Start with `.productize/project/context.md`, `.productize/project/conventions.md`, and `.productize/project/decisions.md` when present.
+   - Start with all five canonical project knowledge documents listed in step 1 when present, plus `manual.md` when present.
    - Search the codebase for files, patterns, and features related to the user's request.
    - Look for existing implementations, data models, and integration points that are relevant.
    - Summarize what you found in 3-5 bullet points.
@@ -107,7 +114,8 @@ You MUST create a task for each phase and complete them in order:
    - After the user selects an approach, create an ADR for this decision:
      - Read `references/adr-template.md`.
      - Determine the next ADR number by listing existing files in `.productize/tasks/<slug>/adrs/`.
-     - Fill the template: the selected approach as "Decision", rejected approaches as "Alternatives Considered" with their trade-offs, and outcomes as "Consequences". Set Status to "Accepted" and Date to today.
+     - Fill the template: the selected approach as "Decision", rejected approaches as "Alternatives Considered" with their trade-offs, and outcomes as "Consequences". Set `kind` to `product`, `status` to `accepted`, `date` to today, and `supersedes` to a YAML list of ADR references replaced by this decision (for example, `ADR-001`) or `[]`. Keep the Markdown Status and Date sections aligned with that metadata.
+     - When `supersedes` is non-empty, update each replaced ADR's metadata status to `superseded` and its Markdown Status to `Superseded by ADR-NNN`, naming the new ADR.
      - Write the ADR to `.productize/tasks/<slug>/adrs/adr-NNN.md` (zero-padded 3-digit number, e.g., `adr-001.md`).
 
 5. Draft the PRD.

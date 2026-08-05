@@ -202,7 +202,10 @@ func TestBuildPRDTaskPromptIncludesProjectKnowledgeWhenPresent(t *testing.T) {
 	for _, path := range []string{
 		model.ProjectContextPathForWorkspace(root),
 		model.ProjectConventionsPathForWorkspace(root),
+		model.ProjectArchitecturePathForWorkspace(root),
 		model.ProjectDecisionsPathForWorkspace(root),
+		model.ProjectConstraintsPathForWorkspace(root),
+		model.ProjectManualPathForWorkspace(root),
 	} {
 		if err := os.WriteFile(path, []byte("# Project Knowledge\n"), 0o644); err != nil {
 			t.Fatalf("write project knowledge %s: %v", path, err)
@@ -229,7 +232,10 @@ complexity: low
 		"## Project Knowledge",
 		"Project context: `" + model.ProjectContextPathForWorkspace(root) + "`",
 		"Project conventions: `" + model.ProjectConventionsPathForWorkspace(root) + "`",
+		"Project architecture: `" + model.ProjectArchitecturePathForWorkspace(root) + "`",
 		"Project decisions: `" + model.ProjectDecisionsPathForWorkspace(root) + "`",
+		"Project constraints: `" + model.ProjectConstraintsPathForWorkspace(root) + "`",
+		"Project manual additions: `" + model.ProjectManualPathForWorkspace(root) + "`",
 		"Read these project knowledge files before implementation.",
 	} {
 		if !strings.Contains(promptText, snippet) {

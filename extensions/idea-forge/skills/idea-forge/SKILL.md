@@ -50,6 +50,14 @@ You MUST create a task for each phase and complete them in order:
    - Derive the slug from the feature idea provided by the user.
    - Use `.productize/tasks/<slug>/` as the target directory.
    - If `_idea.md` already exists in the target directory, read it and operate in update mode.
+   - Read every existing canonical project knowledge document before shaping the idea:
+     - `.productize/project/context.md`
+     - `.productize/project/conventions.md`
+     - `.productize/project/architecture.md`
+     - `.productize/project/decisions.md`
+     - `.productize/project/constraints.md`
+   - Read `.productize/project/manual.md` when present for human-authored additions that are intentionally kept outside the generated read models.
+   - Use architecture, decisions, and constraints to assess feasibility and product boundaries without copying implementation detail into the idea artifact.
    - If the directory does not exist, create it.
    - Create `.productize/tasks/<slug>/adrs/` directory if it does not exist.
 
@@ -62,6 +70,7 @@ You MUST create a task for each phase and complete them in order:
    - Complete at least one full clarification round before proceeding to research.
 
 3. Discover context through parallel research.
+   - Seed codebase exploration with all five canonical project knowledge documents listed in step 1, plus `manual.md` when present, and verify relevant facts against the current repository.
    - Spawn one Agent tool call to explore the codebase for relevant patterns, existing features, and architecture.
    - Spawn a second Agent tool call to perform 3-7 web searches for market data and competitive intelligence.
    - Use any available web search tools. If none are available, note the limitation and proceed with codebase exploration only.
@@ -120,7 +129,8 @@ You MUST create a task for each phase and complete them in order:
    - After the debate, create an ADR for the scope decision:
      - Read `references/adr-template.md`.
      - Determine the next ADR number by listing existing files in `.productize/tasks/<slug>/adrs/`.
-     - Fill the template: recommended scope as "Decision", alternatives as "Alternatives Considered", trade-offs as "Consequences". Set Status to "Accepted" and Date to today.
+     - Fill the template: recommended scope as "Decision", alternatives as "Alternatives Considered", trade-offs as "Consequences". Set `kind` to `scope`, `status` to `accepted`, `date` to today, and `supersedes` to a YAML list of ADR references replaced by this decision (for example, `ADR-001`) or `[]`. Keep the Markdown Status and Date sections aligned with that metadata.
+     - When `supersedes` is non-empty, update each replaced ADR's metadata status to `superseded` and its Markdown Status to `Superseded by ADR-NNN`, naming the new ADR.
      - Write the ADR to `.productize/tasks/<slug>/adrs/adr-NNN.md` (zero-padded 3-digit number).
 
 6. Scan for opportunities.

@@ -440,6 +440,95 @@ func TestContractRoundTripsCanonicalResponses(t *testing.T) {
 	})
 }
 
+func TestProjectKnowledgeRefreshResultRoundTripsThroughLifecycleResponses(t *testing.T) {
+	t.Parallel()
+
+	projectKnowledge := &contract.ProjectKnowledgeRefreshResult{
+		Updated:        []string{".productize/project/decisions.md"},
+		Unchanged:      []string{".productize/project/context.md"},
+		Skipped:        []string{".productize/project/architecture.md"},
+		Warnings:       []string{"architecture.md is hand-authored"},
+		SourceChecksum: "sha256:abc123",
+		Degraded:       true,
+	}
+	testCases := []struct {
+		name  string
+		value any
+		check func(*testing.T, []byte)
+	}{
+		{
+			name: "archive response",
+			value: contract.ArchiveResponse{
+				Archived:         true,
+				ProjectKnowledge: projectKnowledge,
+			},
+			check: func(t *testing.T, body []byte) {
+				t.Helper()
+				var decoded contract.ArchiveResponse
+				if err := json.Unmarshal(body, &decoded); err != nil {
+					t.Fatalf("json.Unmarshal(ArchiveResponse) error = %v", err)
+				}
+				assertProjectKnowledgeRefreshResult(t, decoded.ProjectKnowledge)
+			},
+		},
+		{
+			name: "sync response",
+			value: contract.SyncResponse{
+				WorkflowSlug:     "demo",
+				ProjectKnowledge: projectKnowledge,
+			},
+			check: func(t *testing.T, body []byte) {
+				t.Helper()
+				var decoded contract.SyncResponse
+				if err := json.Unmarshal(body, &decoded); err != nil {
+					t.Fatalf("json.Unmarshal(SyncResponse) error = %v", err)
+				}
+				assertProjectKnowledgeRefreshResult(t, decoded.ProjectKnowledge)
+			},
+		},
+	}
+
+	for _, tt := range testCases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			body, err := json.Marshal(tt.value)
+			if err != nil {
+				t.Fatalf("json.Marshal() error = %v", err)
+			}
+			for _, field := range []string{
+				`"project_knowledge"`,
+				`"updated"`,
+				`"unchanged"`,
+				`"skipped"`,
+				`"warnings"`,
+				`"source_checksum"`,
+				`"degraded":true`,
+			} {
+				if !strings.Contains(string(body), field) {
+					t.Fatalf("encoded response = %s, want field %s", body, field)
+				}
+			}
+			tt.check(t, body)
+		})
+	}
+}
+
+func assertProjectKnowledgeRefreshResult(t *testing.T, result *contract.ProjectKnowledgeRefreshResult) {
+	t.Helper()
+
+	if result == nil {
+		t.Fatal("project knowledge result = nil, want populated result")
+	}
+	if !result.Degraded || result.SourceChecksum != "sha256:abc123" ||
+		!reflect.DeepEqual(result.Updated, []string{".productize/project/decisions.md"}) ||
+		!reflect.DeepEqual(result.Unchanged, []string{".productize/project/context.md"}) ||
+		!reflect.DeepEqual(result.Skipped, []string{".productize/project/architecture.md"}) ||
+		!reflect.DeepEqual(result.Warnings, []string{"architecture.md is hand-authored"}) {
+		t.Fatalf("project knowledge result = %#v, want lossless round trip", result)
+	}
+}
+
 func TestCursorFormattingParsingAndOrderingRemainStable(t *testing.T) {
 	t.Parallel()
 

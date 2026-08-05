@@ -50,7 +50,13 @@ You MUST create a task for each phase and complete them in order:
 ## Workflow
 
 1. Gather context.
-   - If `.productize/project/context.md`, `.productize/project/conventions.md`, or `.productize/project/decisions.md` exists, read those files first as durable existing-project context.
+   - Read every existing canonical project knowledge document first:
+     - `.productize/project/context.md`
+     - `.productize/project/conventions.md`
+     - `.productize/project/architecture.md`
+     - `.productize/project/decisions.md`
+     - `.productize/project/constraints.md`
+   - Read `.productize/project/manual.md` when present for human-authored additions that are intentionally kept outside the generated read models.
    - Check for `_prd.md` in `.productize/tasks/<name>/`. If it exists, read it as the primary input.
    - If no PRD exists, ask the user for a description of what needs technical specification.
    - Read existing ADRs from `.productize/tasks/<name>/adrs/` to understand decisions already made during PRD creation.
@@ -72,7 +78,8 @@ You MUST create a task for each phase and complete them in order:
    - For each significant decision (architecture pattern chosen, technology selected, data model approach, etc.):
      - Read `references/adr-template.md`.
      - Determine the next ADR number by listing existing files in `.productize/tasks/<name>/adrs/`.
-     - Fill the template: the chosen design as "Decision", rejected alternatives as "Alternatives Considered", and trade-offs as "Consequences". Set Status to "Accepted" and Date to today.
+     - Fill the template: the chosen design as "Decision", rejected alternatives as "Alternatives Considered", and trade-offs as "Consequences". Set `kind` to `architecture` for architectural decisions or `technical` for other implementation decisions, `status` to `accepted`, `date` to today, and `supersedes` to a YAML list of ADR references replaced by this decision (for example, `ADR-001`) or `[]`. Keep the Markdown Status and Date sections aligned with that metadata.
+     - When `supersedes` is non-empty, update each replaced ADR's metadata status to `superseded` and its Markdown Status to `Superseded by ADR-NNN`, naming the new ADR.
      - Write each ADR to `.productize/tasks/<name>/adrs/adr-NNN.md` (zero-padded 3-digit sequential number).
 
 4. Draft the TechSpec.

@@ -10,6 +10,7 @@ import (
 
 	apicore "github.com/itseffi/productize/internal/api/core"
 	corepkg "github.com/itseffi/productize/internal/core"
+	"github.com/itseffi/productize/internal/core/model"
 	"github.com/itseffi/productize/internal/store/globaldb"
 	"github.com/itseffi/productize/internal/store/rundb"
 	eventspkg "github.com/itseffi/productize/pkg/productize/events"
@@ -128,6 +129,7 @@ func transportSyncResult(
 	out.SyncedPaths = append([]string(nil), result.SyncedPaths...)
 	out.PrunedWorkflows = append([]string(nil), result.PrunedWorkflows...)
 	out.Warnings = append([]string(nil), result.Warnings...)
+	out.ProjectKnowledge = transportProjectKnowledgeRefreshResult(result.ProjectKnowledge)
 	return out
 }
 
@@ -142,7 +144,25 @@ func transportArchiveResult(result *corepkg.ArchiveResult) apicore.ArchiveResult
 	out.Forced = result.Forced
 	out.CompletedTasks = result.CompletedTasks
 	out.ResolvedReviewIssues = result.ResolvedReviewIssues
+	out.ProjectKnowledge = transportProjectKnowledgeRefreshResult(result.ProjectKnowledge)
 	return out
+}
+
+func transportProjectKnowledgeRefreshResult(
+	result *model.ProjectKnowledgeRefreshResult,
+) *apicore.ProjectKnowledgeRefreshResult {
+	if result == nil {
+		return nil
+	}
+
+	return &apicore.ProjectKnowledgeRefreshResult{
+		Updated:        append([]string{}, result.Updated...),
+		Unchanged:      append([]string{}, result.Unchanged...),
+		Skipped:        append([]string{}, result.Skipped...),
+		Warnings:       append([]string{}, result.Warnings...),
+		SourceChecksum: result.SourceChecksum,
+		Degraded:       result.Degraded,
+	}
 }
 
 func transportWorkflowOverview(payload WorkflowOverviewPayload) apicore.WorkflowOverviewPayload {

@@ -74,6 +74,7 @@ func archiveTaskWorkflows(ctx context.Context, cfg ArchiveConfig) (*ArchiveResul
 		if err := archiveWorkflow(ctx, db, workspace, target, cfg.Force, result, true); err != nil {
 			return result, err
 		}
+		refreshProjectKnowledgeAfterArchive(ctx, workspace.RootDir, result)
 		sortArchiveResult(result)
 		return result, nil
 	}
@@ -102,6 +103,7 @@ func archiveTaskWorkflows(ctx context.Context, cfg ArchiveConfig) (*ArchiveResul
 		}
 	}
 
+	refreshProjectKnowledgeAfterArchive(ctx, workspace.RootDir, result)
 	sortArchiveResult(result)
 	return result, nil
 }

@@ -39,7 +39,12 @@ func syncTaskMetadata(ctx context.Context, cfg SyncConfig) (*SyncResult, error) 
 		_ = db.Close()
 	}()
 
-	return syncResolvedTarget(ctx, db, workspace.ID, target, singleWorkflow, result)
+	synced, err := syncResolvedTarget(ctx, db, workspace.ID, target, singleWorkflow, result)
+	if err != nil {
+		return synced, err
+	}
+	refreshProjectKnowledgeAfterSync(ctx, workspace.RootDir, synced)
+	return synced, nil
 }
 
 // SyncWithDB reconciles workflow artifacts into an already-open global.db.
@@ -64,7 +69,33 @@ func SyncWithDB(
 	if !syncTargetBelongsToWorkspace(target, workspace.RootDir) {
 		return result, fmt.Errorf("mismatched workspace and sync target: %s is outside %s", target, workspace.RootDir)
 	}
-	return syncResolvedTarget(ctx, db, workspaceID, target, singleWorkflow, result)
+	synced, err := syncResolvedTarget(ctx, db, workspaceID, target, singleWorkflow, result)
+	if err != nil {
+		return synced, err
+	}
+	refreshProjectKnowledgeAfterSync(ctx, workspace.RootDir, synced)
+	return synced, nil
+}
+
+func refreshProjectKnowledgeAfterSync(ctx context.Context, workspaceRoot string, result *SyncResult) {
+	if result == nil {
+		return
+	}
+
+	refreshed, err := RefreshProjectKnowledge(ctx, workspaceRoot)
+	if err != nil {
+		if refreshed == nil {
+			refreshed = emptyProjectKnowledgeRefreshResult()
+		}
+		refreshed.Warnings = append(
+			refreshed.Warnings,
+			fmt.Sprintf("project knowledge refresh failed: %v", err),
+		)
+		refreshed.Degraded = true
+		result.ProjectKnowledge = refreshed
+		return
+	}
+	result.ProjectKnowledge = refreshed
 }
 
 func syncTargetBelongsToWorkspace(target string, workspaceRoot string) bool {

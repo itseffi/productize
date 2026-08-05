@@ -10,8 +10,8 @@ Adopt a mature repository into Productize project knowledge.
 productize init existing [path] [flags]
 ```
 
-The command deterministically scans repository facts and writes durable context
-under `.productize/project/`. It does not invoke an AI model. Use it before
+The command deterministically scans repository facts and creates or refreshes
+durable context under `.productize/project/`. It does not invoke an AI model. Use it before
 creating PRDs, TechSpecs, or tasks in an existing codebase.
 
 | Flag | Default | Description |
@@ -20,13 +20,17 @@ creating PRDs, TechSpecs, or tasks in an existing codebase.
 | `--force` | `false` | Overwrite existing unmarked project knowledge files |
 | `--format` | `text` | Output format: `text` or `json` |
 
-Generated files:
+Generated or refreshed files:
 
-- `.productize/project/inventory.md`
 - `.productize/project/context.md`
 - `.productize/project/conventions.md`
 - `.productize/project/architecture.md`
 - `.productize/project/decisions.md`
+- `.productize/project/constraints.md`
+
+These five files are generated read models owned only when they carry the
+`productize:project-knowledge` marker. Keep human-authored additions in
+`.productize/project/manual.md`, which refresh never overwrites.
 
 ## `productize setup`
 
@@ -92,7 +96,8 @@ productize migrate [flags]
 
 ## `productize sync`
 
-Reconcile workflow artifacts into daemon state.
+Reconcile workflow artifacts into daemon state, then refresh canonical project
+knowledge from repository facts, ADRs, and durable shared workflow memory.
 
 ```bash
 productize sync [flags]
@@ -104,6 +109,12 @@ productize sync [flags]
 | `--name` | | Restrict sync to one workflow name |
 | `--tasks-dir` | | Restrict sync to one task workflow directory |
 | `--format` | `text` | Output format: `text` or `json` |
+
+Text output reports project knowledge as `current` or `degraded`, followed by
+the source checksum and any updated, unchanged, skipped, or warning entries.
+JSON includes the optional `project_knowledge` object with `updated`,
+`unchanged`, `skipped`, `warnings`, `source_checksum`, and `degraded`. If refresh
+is degraded, resolve its warnings and run `productize sync` again to retry.
 
 ## `productize daemon`
 
@@ -204,7 +215,8 @@ configured retention policy.
 
 ## `productize archive`
 
-Move fully completed workflows into the archive root.
+Move fully completed workflows into the archive root, then refresh canonical
+project knowledge from both active and archived workflows.
 
 ```bash
 productize archive [flags]
@@ -216,6 +228,10 @@ productize archive [flags]
 | `--name` | | Restrict archiving to one workflow name |
 | `--tasks-dir` | | Restrict archiving to one task workflow directory |
 | `--format` | `text` | Output format: `text` or `json` |
+
+Archiving can succeed while its derived project-knowledge refresh is degraded.
+The command reports the same text and JSON project-knowledge fields as
+`productize sync`; warnings are not silent, and the next sync is the repair path.
 
 ## `productize exec`
 

@@ -18,11 +18,19 @@ docs, conventions, or prior Productize workflows.
 
 1. Run `productize init existing` from the workspace root, or pass an explicit path.
 2. Review generated docs under `.productize/project/`.
-3. Re-run when repo structure, commands, conventions, ADRs, or shared workflow memory changes.
+3. Productize also refreshes these documents after a successful `productize sync`
+   and after `productize archive` moves a workflow.
 
-**Output:** `inventory.md`, `context.md`, `conventions.md`, `architecture.md`, and `decisions.md`.
+**Output:** `context.md`, `conventions.md`, `architecture.md`, `decisions.md`,
+and `constraints.md`.
 
-The command is deterministic and does not invoke an AI model.
+The command is deterministic and does not invoke an AI model. These five files
+are generated read models owned only when they carry the
+`productize:project-knowledge` marker. Put human-authored additions in
+`.productize/project/manual.md`; refresh never owns that file. Every lifecycle
+authoring skill reads all five generated files when present, plus `manual.md`
+when present. Product-facing idea and PRD artifacts treat technical knowledge as
+feasibility and constraint context rather than implementation content.
 
 ## Phase 1: Ideation (Optional)
 
@@ -89,7 +97,9 @@ Install flow: `productize ext install --yes itseffi/productize --remote github -
 
 1. Productize reads task files from `.productize/tasks/<slug>/` in order, respecting dependencies.
 2. The CLI auto-starts the home-scoped daemon when needed and starts the run through daemon transport.
-3. For each pending task, Productize constructs a prompt including the task spec, PRD, TechSpec, ADRs, and workflow memory.
+3. For each pending task, Productize constructs a prompt including the five
+   canonical project knowledge documents, task spec, PRD, TechSpec, ADRs, and
+   workflow memory.
 4. The configured ACP runtime executes the task using the `execute-task` skill.
 5. Each task: read spec -> implement -> validate with `final-verify` -> update tracking -> optional commit.
 6. Workflow memory is maintained across tasks via `workflow-memory`.
@@ -143,6 +153,17 @@ Moves fully completed workflows from `.productize/tasks/<slug>/` to `.productize
 
 **Eligibility:** Run `productize sync` first. Archive eligibility is computed from synced daemon state: all task items must be completed and all synced review issues must be resolved.
 
+After the move, Productize refreshes project knowledge from active and archived
+ADRs and durable shared workflow memory. Accepted, deprecated, and superseded
+ADRs are promoted; proposed ADRs are excluded. This preserves durable decisions
+for future workflows.
+
+Sync or archive can still succeed when its derived knowledge refresh reports a
+degraded result. Text output prints protected/skipped paths and warnings. JSON
+includes an optional `project_knowledge` object with `updated`, `unchanged`,
+`skipped`, `warnings`, `source_checksum`, and `degraded`. Resolve the warning and
+run `productize sync` again to retry and repair stale knowledge.
+
 ## Ad Hoc Execution
 
 **Command:** `productize exec [prompt]`
@@ -172,5 +193,12 @@ The `workflow-memory` skill maintains two tiers of context during task execution
 ADRs are created during ideation, PRD, and TechSpec phases to document significant decisions.
 
 - **Location:** `.productize/tasks/<slug>/adrs/adr-NNN.md` (zero-padded 3-digit numbers).
-- **Structure:** Status, Date, Context, Decision, Alternatives Considered, Consequences.
+- **Structure:** YAML metadata (`kind`, `status`, `date`, `supersedes`) followed
+  by the human-readable Status, Date, Context, Decision, Alternatives Considered,
+  and Consequences sections retained for backward compatibility.
+- **Metadata:** `kind` is `architecture`, `product`, `scope`, or `technical`;
+  `status` is `proposed`, `accepted`, `deprecated`, or `superseded`;
+  `supersedes` is a YAML list of ADR references such as `ADR-001`.
+- **Identity:** Promotion qualifies the ADR number with its workflow, so ADRs in
+  different workflows remain distinct in canonical project knowledge.
 - **Referenced by:** PRDs, TechSpecs, and idea specs include an "Architecture Decision Records" section linking to all ADRs.
