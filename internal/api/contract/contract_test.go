@@ -450,6 +450,27 @@ func TestProjectKnowledgeRefreshResultRoundTripsThroughLifecycleResponses(t *tes
 		Warnings:       []string{"architecture.md is hand-authored"},
 		SourceChecksum: "sha256:abc123",
 		Degraded:       true,
+		Inventory: contract.ProjectInventorySummary{
+			Checksum:               "sha256:inventory",
+			EntriesScanned:         100,
+			FilesDetected:          80,
+			UnitsDetected:          4,
+			CommandsDetected:       12,
+			DocumentationDetected:  6,
+			AutomationDetected:     7,
+			SectionsImported:       5,
+			RepositoryADRsDetected: 3,
+			RepositoryADRsImported: 2,
+			UnresolvedFindings:     1,
+		},
+		Diagnostics: []contract.ProjectKnowledgeDiagnostic{{
+			Code:        "repository_adr_reference_unresolved",
+			Severity:    "warning",
+			Path:        "docs/adr/ADR-002.md",
+			Message:     "superseded ADR was not found",
+			Remediation: "Add the referenced ADR.",
+		}},
+		ImportedRepositoryADRs: 2,
 	}
 	testCases := []struct {
 		name  string
@@ -504,6 +525,10 @@ func TestProjectKnowledgeRefreshResultRoundTripsThroughLifecycleResponses(t *tes
 				`"warnings"`,
 				`"source_checksum"`,
 				`"degraded":true`,
+				`"inventory"`,
+				`"entries_scanned":100`,
+				`"diagnostics"`,
+				`"imported_repository_adrs":2`,
 			} {
 				if !strings.Contains(string(body), field) {
 					t.Fatalf("encoded response = %s, want field %s", body, field)
@@ -524,7 +549,20 @@ func assertProjectKnowledgeRefreshResult(t *testing.T, result *contract.ProjectK
 		!reflect.DeepEqual(result.Updated, []string{".productize/project/decisions.md"}) ||
 		!reflect.DeepEqual(result.Unchanged, []string{".productize/project/context.md"}) ||
 		!reflect.DeepEqual(result.Skipped, []string{".productize/project/architecture.md"}) ||
-		!reflect.DeepEqual(result.Warnings, []string{"architecture.md is hand-authored"}) {
+		!reflect.DeepEqual(result.Warnings, []string{"architecture.md is hand-authored"}) ||
+		result.Inventory.Checksum != "sha256:inventory" || result.Inventory.EntriesScanned != 100 ||
+		result.Inventory.FilesDetected != 80 || result.Inventory.UnitsDetected != 4 ||
+		result.Inventory.CommandsDetected != 12 || result.Inventory.DocumentationDetected != 6 ||
+		result.Inventory.AutomationDetected != 7 ||
+		result.Inventory.SectionsImported != 5 || result.Inventory.RepositoryADRsDetected != 3 ||
+		result.Inventory.RepositoryADRsImported != 2 || result.Inventory.UnresolvedFindings != 1 ||
+		len(result.Diagnostics) != 1 ||
+		result.Diagnostics[0].Code != "repository_adr_reference_unresolved" ||
+		result.Diagnostics[0].Severity != "warning" ||
+		result.Diagnostics[0].Path != "docs/adr/ADR-002.md" ||
+		result.Diagnostics[0].Message != "superseded ADR was not found" ||
+		result.Diagnostics[0].Remediation != "Add the referenced ADR." ||
+		result.ImportedRepositoryADRs != 2 {
 		t.Fatalf("project knowledge result = %#v, want lossless round trip", result)
 	}
 }

@@ -19,14 +19,54 @@ These flags are shared by `tasks run`, `exec`, and `reviews fix`:
 
 ## Setup & Config
 
+### `productize onboard existing`
+
+Perform complete first-time integration for a repository that already contains
+code, documentation, or conventions.
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[path]` | string | discovered project root | Explicit repository or subproject root |
+| `--agent`, `-a` | string[] | | Target agent/editor name; repeatable |
+| `--all-agents` | bool | false | Install for every supported agent/editor |
+| `--global`, `-g` | bool | false | Install agent assets in user scope |
+| `--copy` | bool | false | Copy rather than symlink installed assets |
+| `--core-only` | bool | false | Install only core workflow skills |
+| `--no-tactical` | bool | false | Compatibility alias for `--core-only` |
+| `--skip-setup` | bool | false | Skip agent asset installation |
+| `--skip-register` | bool | false | Skip daemon startup and workspace registration |
+| `--name` | string | | Workspace display name |
+| `--exclude` | string[] | | Repository-relative inventory exclusion; repeatable |
+| `--dry-run` | bool | false | Preview without files, installation, daemon startup, or registration |
+| `--force` | bool | false | Replace unmarked generated knowledge targets only |
+| `--yes`, `-y` | bool | false | Accept the complete non-interactive plan |
+| `--format` | string | text | Output format: text or json |
+
+```
+productize onboard existing --agent codex
+productize onboard existing ../my-app --agent claude --dry-run
+productize onboard existing --agent codex --yes --format json
+```
+
+The command reports `ready`, `needs_review`, or `blocked`, structured repository
+coverage diagnostics, and the exact next action. It is deterministic and does
+not invoke an AI model.
+
+JSON uses `schema_version: 1` and includes `workspace_root`, `root_resolution`,
+`inventory`, `knowledge`, `setup`, `workspace_registration`, `diagnostics`, and
+`next_actions`. Step statuses are `planned`, `current`, `changed`, `skipped`,
+`needs_review`, or `failed`. Exit codes are `0` for ready/feasible dry-run, `1`
+for selection/protection/review, and `2` for operational or output failures.
+
 ### `productize init existing`
 
-Adopt an existing repository into Productize project knowledge.
+Create or refresh Productize project knowledge without setup or registration.
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
 | `[path]` | string | current workspace | Repository root to scan |
 | `--dry-run` | bool | false | Preview generated project knowledge without writing files |
+| `--exclude` | string[] | | Repository-relative scan exclusion; repeatable |
 | `--force` | bool | false | Overwrite existing unmarked project knowledge files |
 | `--format` | string | text | Output format: text or json |
 
@@ -214,7 +254,8 @@ productize sync --name my-feature
 Text output reports `Project knowledge status: current|degraded`, the source
 checksum when present, and every updated, unchanged, skipped, or warning entry.
 JSON includes the optional `project_knowledge` object with `updated`,
-`unchanged`, `skipped`, `warnings`, `source_checksum`, and `degraded`. Resolve
+`unchanged`, `skipped`, `warnings`, `source_checksum`, `degraded`, `inventory`,
+`diagnostics`, and `imported_repository_adrs`. Resolve
 warnings and run sync again to retry a degraded refresh.
 
 ### `productize archive`

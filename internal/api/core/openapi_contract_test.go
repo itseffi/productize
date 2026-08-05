@@ -194,6 +194,9 @@ func TestOpenAPIContractKeepsWorkspaceContextAndProblemSemantics(t *testing.T) {
 		"warnings",
 		"source_checksum",
 		"degraded",
+		"inventory",
+		"diagnostics",
+		"imported_repository_adrs",
 	} {
 		if _, ok := projectKnowledgeProperties[field]; !ok {
 			t.Fatalf("ProjectKnowledgeRefreshResult must expose %s", field)
@@ -201,6 +204,39 @@ func TestOpenAPIContractKeepsWorkspaceContextAndProblemSemantics(t *testing.T) {
 		if !schemaRequires(projectKnowledgeSchema, field) {
 			t.Fatalf("ProjectKnowledgeRefreshResult must require %s", field)
 		}
+	}
+	inventorySchema := getSchema(t, spec, "ProjectInventorySummary")
+	for _, field := range []string{
+		"checksum",
+		"entries_scanned",
+		"files_detected",
+		"units_detected",
+		"commands_detected",
+		"documentation_detected",
+		"automation_detected",
+		"sections_imported",
+		"repository_adrs_detected",
+		"repository_adrs_imported",
+		"unresolved_findings",
+	} {
+		if !schemaRequires(inventorySchema, field) {
+			t.Fatalf("ProjectInventorySummary must require %s", field)
+		}
+	}
+	diagnosticSchema := getSchema(t, spec, "ProjectKnowledgeDiagnostic")
+	for _, field := range []string{"code", "severity", "message"} {
+		if !schemaRequires(diagnosticSchema, field) {
+			t.Fatalf("ProjectKnowledgeDiagnostic must require %s", field)
+		}
+	}
+	inventoryProperty := getMap(t, projectKnowledgeProperties, "inventory")
+	if got := inventoryProperty["$ref"]; got != "#/components/schemas/ProjectInventorySummary" {
+		t.Fatalf("ProjectKnowledgeRefreshResult.inventory ref = %v, want inventory schema", got)
+	}
+	diagnosticsProperty := getMap(t, projectKnowledgeProperties, "diagnostics")
+	diagnosticItems := getMap(t, diagnosticsProperty, "items")
+	if got := diagnosticItems["$ref"]; got != "#/components/schemas/ProjectKnowledgeDiagnostic" {
+		t.Fatalf("ProjectKnowledgeRefreshResult.diagnostics ref = %v, want diagnostic schema", got)
 	}
 	for _, schemaName := range []string{"ArchiveResult", "SyncResult"} {
 		lifecycleSchema := getSchema(t, spec, schemaName)

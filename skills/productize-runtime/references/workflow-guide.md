@@ -5,26 +5,28 @@ End-to-end walkthrough of the Productize development pipeline from setup through
 ## Prerequisites
 
 1. **Install Productize.** Ensure the `productize` binary is available in the system PATH.
-2. **Run setup.** Execute `productize setup` to install the skill catalog into target agents plus setup assets from enabled extensions. For non-interactive setup, pick an explicit target such as `productize setup --agent codex --yes`; use `productize setup --all-agents --yes` only when you intentionally want every supported agent/editor destination.
+2. **Onboard an existing project.** Run `productize onboard existing --agent codex`; this includes project-scoped setup. For a new repository or manual installation control, run `productize setup --agent codex` instead.
 3. **Install optional ideation extension when needed.** To use `/idea-forge`, run `productize ext install --yes itseffi/productize --remote github --ref <tag> --subdir extensions/idea-forge`, then `productize ext enable idea-forge`, then `productize setup` again.
 4. **Configure workspace (optional).** Create `.productize/config.toml` to set default IDE, model, and other preferences. Read `config-reference.md` for all fields.
 
-## Phase 0: Existing Project Adoption (Recommended for Mature Repos)
+## Phase 0: Existing Project Onboarding
 
-**Command:** `productize init existing [path]`
+**Command:** `productize onboard existing [path] --agent <name>`
 
 Use before PRD creation when the repository already has meaningful structure,
 docs, conventions, or prior Productize workflows.
 
-1. Run `productize init existing` from the workspace root, or pass an explicit path.
-2. Review generated docs under `.productize/project/`.
-3. Productize also refreshes these documents after a successful `productize sync`
+1. Run onboarding anywhere inside the repository, or pass an explicit path.
+2. Review the root-resolution evidence, Knowledge Coverage, and any diagnostics.
+3. Productize installs the selected agent assets and registers the workspace.
+4. Productize also refreshes knowledge after a successful `productize sync`
    and after `productize archive` moves a workflow.
 
 **Output:** `context.md`, `conventions.md`, `architecture.md`, `decisions.md`,
 and `constraints.md`.
 
-The command is deterministic and does not invoke an AI model. These five files
+The command is deterministic and does not invoke an AI model. Use
+`productize init existing` as the lower-level knowledge-only refresh. These five files
 are generated read models owned only when they carry the
 `productize:project-knowledge` marker. Put human-authored additions in
 `.productize/project/manual.md`; refresh never owns that file. Every lifecycle

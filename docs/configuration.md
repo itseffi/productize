@@ -67,7 +67,17 @@ auto_push = false
 default_attach_mode = "stream"
 keep_terminal_days = 30
 keep_max = 500
+
+[project_knowledge]
+exclude = ["fixtures/generated/", "examples/vendor/**"]
+max_entries = 250000
+max_source_bytes = 1048576
+max_section_bytes = 8192
+max_document_bytes = 262144
 ```
+
+`max_document_bytes` must be at least 256 bytes so the generated ownership
+marker remains intact across refreshes.
 
 ## Supported Sections
 
@@ -90,6 +100,9 @@ keep_max = 500
 - `[runs]` for `default_attach_mode`, `keep_terminal_days`, `keep_max`, and
   `shutdown_drain_timeout`
 - `[sound]` for optional run-completion audio presets or absolute file paths
+- `[project_knowledge]` for repository-relative scan exclusions and deterministic
+  inventory/source/document limits used by `onboard existing`, `init existing`,
+  sync, and archive knowledge refreshes
 
 ## Notes
 

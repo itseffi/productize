@@ -36,22 +36,26 @@ func RefreshProjectKnowledge(
 	updated = append(updated, promoted.Updated...)
 	sort.Strings(updated)
 	result = &model.ProjectKnowledgeRefreshResult{
-		Updated:        updated,
-		Unchanged:      append([]string{}, promoted.Unchanged...),
-		Skipped:        append([]string{}, promoted.Skipped...),
-		Warnings:       append([]string{}, promoted.Warnings...),
-		SourceChecksum: promoted.SourceChecksum,
-		Degraded:       promoted.Degraded || err != nil,
+		Updated:                updated,
+		Unchanged:              append([]string{}, promoted.Unchanged...),
+		Skipped:                append([]string{}, promoted.Skipped...),
+		Warnings:               append([]string{}, promoted.Warnings...),
+		SourceChecksum:         promoted.SourceChecksum,
+		Degraded:               promoted.Degraded || err != nil,
+		Inventory:              promoted.Inventory,
+		Diagnostics:            append([]model.ProjectKnowledgeDiagnostic{}, promoted.Diagnostics...),
+		ImportedRepositoryADRs: promoted.ImportedRepositoryADRs,
 	}
 	return result, err
 }
 
 func emptyProjectKnowledgeRefreshResult() *model.ProjectKnowledgeRefreshResult {
 	return &model.ProjectKnowledgeRefreshResult{
-		Updated:   []string{},
-		Unchanged: []string{},
-		Skipped:   []string{},
-		Warnings:  []string{},
+		Updated:     []string{},
+		Unchanged:   []string{},
+		Skipped:     []string{},
+		Warnings:    []string{},
+		Diagnostics: []model.ProjectKnowledgeDiagnostic{},
 	}
 }
 

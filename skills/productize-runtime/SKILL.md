@@ -23,8 +23,8 @@ Key characteristics:
 
 The standard development pipeline follows these phases in order. Each phase produces artifacts consumed by the next.
 
-1. **Setup** -- `productize setup` installs the skill catalog into explicitly selected target agents plus any setup assets shipped by enabled extensions.
-2. **Existing Project Adoption** (recommended for mature repos) -- `productize init existing` refreshes five canonical project knowledge read models under `.productize/project/`.
+1. **Existing Project Onboarding** -- `productize onboard existing --agent <name>` resolves the repository root, inventories existing code and documentation, generates project knowledge, installs Productize, and registers the workspace.
+2. **Setup** (new repos or manual control) -- `productize setup` installs the skill catalog into explicitly selected target agents plus any setup assets shipped by enabled extensions.
 3. **Ideation** (optional) -- install and enable the first-party `idea-forge` extension, run `productize setup`, then use `/idea-forge` to expand a raw idea into a structured, research-backed spec at `.productize/tasks/<slug>/_idea.md`.
 4. **Requirements** -- `/create-prd` creates a business-focused Product Requirements Document at `.productize/tasks/<slug>/_prd.md` with ADRs.
 5. **Technical Design** -- `/create-techspec` translates the PRD into a technical specification at `.productize/tasks/<slug>/_techspec.md` with ADRs.
@@ -38,7 +38,7 @@ Repeat phases 7-8 until the review is clean, then merge.
 
 ```dot
 digraph productize_pipeline {
-    "productize setup" [shape=box];
+    "productize onboard existing" [shape=box];
     "/idea-forge (optional)" [shape=box];
     "/create-prd" [shape=box];
     "/create-techspec" [shape=box];
@@ -49,7 +49,7 @@ digraph productize_pipeline {
     "Reviews clean?" [shape=diamond];
     "productize archive" [shape=doublecircle];
 
-    "productize setup" -> "/idea-forge (optional)";
+    "productize onboard existing" -> "/idea-forge (optional)";
     "/idea-forge (optional)" -> "/create-prd";
     "/create-prd" -> "/create-techspec";
     "/create-techspec" -> "/create-tasks";
@@ -69,7 +69,8 @@ For a detailed step-by-step walkthrough of each phase, read `references/workflow
 | Command | Purpose | Key Flags |
 | --- | --- | --- |
 | **Setup & Config** | | |
-| `productize init existing` | Adopt an existing repository into `.productize/project/` knowledge docs | `--dry-run`, `--force`, `--format` |
+| `productize onboard existing` | Integrate an existing repository, install agent assets, and register it | `--agent`, `--dry-run`, `--skip-setup`, `--skip-register`, `--format` |
+| `productize init existing` | Create or refresh only `.productize/project/` knowledge docs | `--dry-run`, `--exclude`, `--force`, `--format` |
 | `productize setup` | Install core skills and enabled extension assets | `--agent`, `--skill`, `--global`, `--copy`, `--list`, `--all`, `--yes` |
 | `productize upgrade` | Update CLI to latest release | |
 | **Workflow Execution** | | |
@@ -187,7 +188,9 @@ Global paths:
 rewrites them only when they carry the `productize:project-knowledge` marker.
 Keep deliberate human-authored additions in `.productize/project/manual.md`.
 
-- `productize init existing` explicitly creates or refreshes the read models.
+- `productize onboard existing` performs the complete first-time integration and
+  records repository Knowledge Coverage in `context.md`.
+- `productize init existing` explicitly creates or refreshes only the read models.
 - A successful `productize sync` catalogs authored workflow artifacts and then
   refreshes project knowledge.
 - `productize archive` moves an eligible workflow first and refreshes afterward,
@@ -275,9 +278,9 @@ Management: `productize ext list`, `productize ext inspect <name>`, `productize 
 
 ## Common Patterns
 
-- Run `productize setup` before starting any workflow to ensure core skills and enabled extension assets are installed.
-- For mature repositories, run `productize init existing` before PRD creation so future skills can read `.productize/project/` context.
-- Follow the pipeline in order: adoption (existing repos) -> idea (optional) -> PRD -> TechSpec -> Tasks -> Execution -> Review -> Fix.
+- For an existing repository, run `productize onboard existing --agent <name>` before PRD creation.
+- Use `productize setup` separately for new repositories or manual installation control.
+- Follow the pipeline in order: onboarding (existing repos) -> idea (optional) -> PRD -> TechSpec -> Tasks -> Execution -> Review -> Fix.
 - Configure workspace defaults in `.productize/config.toml` to reduce repetitive CLI flags.
 - Run `productize tasks validate --name <slug>` before `productize tasks run` to catch metadata issues early.
 - Use `productize archive` to clean up fully completed workflows and keep the tasks directory focused.

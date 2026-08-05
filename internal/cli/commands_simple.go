@@ -377,9 +377,12 @@ func mergeProjectKnowledgeRefreshResult(
 	merged.Unchanged = append(merged.Unchanged, incoming.Unchanged...)
 	merged.Skipped = append(merged.Skipped, incoming.Skipped...)
 	merged.Warnings = append(merged.Warnings, incoming.Warnings...)
+	merged.Diagnostics = append(merged.Diagnostics, projectKnowledgeDiagnosticsFromAPI(incoming.Diagnostics)...)
 	if strings.TrimSpace(incoming.SourceChecksum) != "" {
 		merged.SourceChecksum = incoming.SourceChecksum
 	}
+	merged.Inventory = projectInventorySummaryFromAPI(incoming.Inventory)
+	merged.ImportedRepositoryADRs = incoming.ImportedRepositoryADRs
 	merged.Degraded = merged.Degraded || incoming.Degraded
 }
 
@@ -391,6 +394,70 @@ func normalizeProjectKnowledgeRefreshResult(result *model.ProjectKnowledgeRefres
 	result.Unchanged = sortedUniqueProjectKnowledgeValues(result.Unchanged)
 	result.Skipped = sortedUniqueProjectKnowledgeValues(result.Skipped)
 	result.Warnings = sortedUniqueProjectKnowledgeValues(result.Warnings)
+	result.Diagnostics = sortedUniqueProjectKnowledgeDiagnostics(result.Diagnostics)
+}
+
+func projectInventorySummaryFromAPI(summary apicore.ProjectInventorySummary) model.ProjectInventorySummary {
+	return model.ProjectInventorySummary{
+		Checksum:               summary.Checksum,
+		EntriesScanned:         summary.EntriesScanned,
+		FilesDetected:          summary.FilesDetected,
+		UnitsDetected:          summary.UnitsDetected,
+		CommandsDetected:       summary.CommandsDetected,
+		DocumentationDetected:  summary.DocumentationDetected,
+		AutomationDetected:     summary.AutomationDetected,
+		SectionsImported:       summary.SectionsImported,
+		RepositoryADRsDetected: summary.RepositoryADRsDetected,
+		RepositoryADRsImported: summary.RepositoryADRsImported,
+		UnresolvedFindings:     summary.UnresolvedFindings,
+	}
+}
+
+func projectKnowledgeDiagnosticsFromAPI(
+	diagnostics []apicore.ProjectKnowledgeDiagnostic,
+) []model.ProjectKnowledgeDiagnostic {
+	result := make([]model.ProjectKnowledgeDiagnostic, 0, len(diagnostics))
+	for _, diagnostic := range diagnostics {
+		result = append(result, model.ProjectKnowledgeDiagnostic{
+			Code:        diagnostic.Code,
+			Severity:    diagnostic.Severity,
+			Path:        diagnostic.Path,
+			Message:     diagnostic.Message,
+			Remediation: diagnostic.Remediation,
+		})
+	}
+	return result
+}
+
+func sortedUniqueProjectKnowledgeDiagnostics(
+	diagnostics []model.ProjectKnowledgeDiagnostic,
+) []model.ProjectKnowledgeDiagnostic {
+	seen := make(map[model.ProjectKnowledgeDiagnostic]struct{}, len(diagnostics))
+	unique := make([]model.ProjectKnowledgeDiagnostic, 0, len(diagnostics))
+	for _, diagnostic := range diagnostics {
+		if _, ok := seen[diagnostic]; ok {
+			continue
+		}
+		seen[diagnostic] = struct{}{}
+		unique = append(unique, diagnostic)
+	}
+	sort.Slice(unique, func(i, j int) bool {
+		left, right := unique[i], unique[j]
+		if left.Path != right.Path {
+			return left.Path < right.Path
+		}
+		if left.Code != right.Code {
+			return left.Code < right.Code
+		}
+		if left.Message != right.Message {
+			return left.Message < right.Message
+		}
+		if left.Severity != right.Severity {
+			return left.Severity < right.Severity
+		}
+		return left.Remediation < right.Remediation
+	})
+	return unique
 }
 
 func sortedUniqueProjectKnowledgeValues(values []string) []string {

@@ -24,6 +24,20 @@ func buildEffectiveProjectConfig(global, workspace ProjectConfig) ProjectConfig 
 		Exec:         buildEffectiveExecConfig(global.Defaults, global.Exec, workspace.Defaults, workspace.Exec),
 		Runs:         mergeRunsConfig(global.Runs, workspace.Runs),
 		Sound:        mergeSoundConfig(global.Sound, workspace.Sound),
+		ProjectKnowledge: mergeProjectKnowledgeConfig(
+			global.ProjectKnowledge,
+			workspace.ProjectKnowledge,
+		),
+	}
+}
+
+func mergeProjectKnowledgeConfig(base, overlay ProjectKnowledgeConfig) ProjectKnowledgeConfig {
+	return ProjectKnowledgeConfig{
+		Exclude:          cloneStringSlicePointer(preferOverlay(base.Exclude, overlay.Exclude)),
+		MaxEntries:       cloneOptionalValue(preferOverlay(base.MaxEntries, overlay.MaxEntries)),
+		MaxSourceBytes:   cloneOptionalValue(preferOverlay(base.MaxSourceBytes, overlay.MaxSourceBytes)),
+		MaxSectionBytes:  cloneOptionalValue(preferOverlay(base.MaxSectionBytes, overlay.MaxSectionBytes)),
+		MaxDocumentBytes: cloneOptionalValue(preferOverlay(base.MaxDocumentBytes, overlay.MaxDocumentBytes)),
 	}
 }
 

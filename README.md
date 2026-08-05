@@ -12,7 +12,7 @@ No UI. No lock-in. Your agent does the thinking; Productize runs the lifecycle.
 
 ```bash
 npm install -g @productize/cli   # or: brew install --cask itseffi/productize/productize
-productize setup                 # install the skill catalog into your agent
+productize onboard existing --agent codex   # integrate an existing repository
 ```
 
 ---
@@ -21,7 +21,7 @@ productize setup                 # install the skill catalog into your agent
 
 A coding prompt gets you a diff. Shipping a product needs the work to hold together across many runs and many agents. Productize makes the *process* a first-class artifact:
 
-- **A repeatable lifecycle** — `init existing → create-prd → create-techspec → create-tasks → run → review → archive`, each stage producing a versioned file under `.productize/`.
+- **A repeatable lifecycle** — `onboard existing → create-prd → create-techspec → create-tasks → run → review → archive`, each stage producing a versioned file under `.productize/`.
 - **Works with the agent you have** — Claude Code, Codex, Cursor, Droid, OpenCode, Gemini, Copilot, and Pi. Pick per-run with `--ide` and `--model`.
 - **Skills, not prompts** — a large catalog of reusable skills and review gates, installed once and invoked by name inside your editor.
 - **Headless orchestration** — a background daemon runs tasks and review-fix loops over the Agent Client Protocol (ACP), so long jobs survive your terminal and can be reattached and replayed.
@@ -44,34 +44,30 @@ brew install --cask itseffi/productize/productize
 go install github.com/itseffi/productize/cmd/productize@latest
 ```
 
-### 2. Install the skills into your agent
+### 2. Onboard an existing project
+
+```bash
+productize onboard existing --agent codex
+```
+
+`onboard existing` finds the repository root, inventories packages and existing
+project documentation, generates durable knowledge under `.productize/project/`,
+installs Productize for the selected agent, and registers the workspace. It is
+deterministic and does not call a model. Preview everything without mutations:
+
+```bash
+productize onboard existing --agent codex --dry-run
+```
+
+For a new repository, or when you want to manage installation separately, use
+the lower-level setup command:
 
 ```bash
 productize setup --agent codex
-```
-
-`setup` installs the skill catalog into the agent/editor you choose — it supports **40+ agents and editors** (Claude Code, Codex, Cursor, Droid, OpenCode, Pi, Gemini, Copilot, Windsurf, Amp, Continue, Goose, Roo Code, Cline, and more). Non-interactive installs require an explicit target so Productize does not spray `.claude`, `.agents`, `.codex`, or other tool directories without permission. Installing skills is separate from *executing* through a runtime: to run `tasks run`, `reviews fix`, or `exec` you need an ACP-capable runtime (see the table below). Common options:
-
-```bash
-productize setup --list            # show everything that would be installed
-productize setup --doctor --agent codex --format json
-productize setup --core-only       # install only the core lifecycle skills
-productize setup --global          # install for all projects (~/.productize) instead of just this one
 productize setup --agent claude --agent codex --yes
-productize setup --all-agents --yes
 ```
 
-### 3. Adopt existing project context
-
-For an existing repo, generate durable project knowledge before asking an agent to plan new work:
-
-```bash
-productize init existing
-```
-
-This refreshes five generated read models under `.productize/project/`: `context.md`, `conventions.md`, `architecture.md`, `decisions.md`, and `constraints.md`. The command is deterministic and does not call a model. Put human-authored project guidance in `.productize/project/manual.md`; refreshes never own that file.
-
-### 4. Run the lifecycle
+### 3. Run the lifecycle
 
 Inside your AI agent (e.g. Claude Code), invoke the lifecycle skills in order. Each writes its output under `.productize/tasks/<slug>/`:
 
@@ -152,7 +148,10 @@ read models. Productize owns files carrying its `productize:project-knowledge`
 marker and leaves unmarked files untouched. Keep deliberate human-authored
 additions in `manual.md` so refreshes never compete with edits.
 
-- `productize init existing` creates or explicitly refreshes project knowledge.
+- `productize onboard existing` performs the complete first-time integration for
+  an existing repository.
+- `productize init existing` is the lower-level command for creating or explicitly
+  refreshing project knowledge without installing skills or registering a workspace.
 - A successful `productize sync` reconciles workflow artifacts into
   `~/.productize/db/global.db` and refreshes project knowledge from relevant
   repository facts, ADRs, and durable shared workflow memory.
@@ -163,7 +162,8 @@ additions in `manual.md` so refreshes never compete with edits.
 Knowledge refresh is a derived-read-model step. A sync or archive can complete
 while the refresh result is marked `degraded`; text output prints every skipped
 file and warning, and JSON exposes the optional `project_knowledge` object with
-`updated`, `unchanged`, `skipped`, `warnings`, `source_checksum`, and `degraded`.
+`updated`, `unchanged`, `skipped`, `warnings`, `source_checksum`, `degraded`,
+`inventory`, `diagnostics`, and `imported_repository_adrs`.
 Run `productize sync` again after resolving the warning to repair stale knowledge.
 
 ### ACP runtimes (execution backends)
@@ -199,7 +199,8 @@ productize runs watch <run-id>     # stream a running job
 
 | Command | What it does |
 |---------|--------------|
-| `productize init existing` | Adopt an existing repo into `.productize/project/` knowledge docs. |
+| `productize onboard existing` | Inventory an existing repo, generate knowledge, install skills, and register the workspace. |
+| `productize init existing` | Create or refresh only `.productize/project/` knowledge docs. |
 | `productize setup` | Install the skill catalog and reusable agents into your AI agent(s). |
 | `productize setup --doctor` | Inspect setup targets, paths, and drift without installing. |
 | `productize exec [prompt]` | Run one ad-hoc prompt through an ACP runtime (headless). |

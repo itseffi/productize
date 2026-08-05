@@ -135,9 +135,10 @@ productize exec --agent productize-operator "build X"
 ```
 
 Productize ships `productize-operator` as the default reusable agent for driving
-the workflow. It reads project knowledge, inspects workflow artifacts, selects the
-next Productize route, and asks for approval before file writes, agent runs, or git
-changes.
+the workflow. It reads project knowledge and its Knowledge Coverage status,
+routes missing or degraded context through `productize onboard existing`, inspects
+workflow artifacts, selects the next Productize route, and asks for approval before
+file writes, agent runs, or git changes.
 
 Example `inspect` output (paths omitted):
 

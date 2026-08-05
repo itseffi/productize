@@ -21,6 +21,7 @@ func TestInitExistingHelpShowsAdoptionFlags(t *testing.T) {
 	for _, snippet := range []string{
 		"productize init existing [path]",
 		"--dry-run",
+		"--exclude",
 		"--force",
 		"--format",
 		".productize/project",
@@ -34,7 +35,9 @@ func TestInitExistingHelpShowsAdoptionFlags(t *testing.T) {
 func TestInitExistingWritesProjectKnowledgeForExplicitPath(t *testing.T) {
 	t.Parallel()
 
-	root := t.TempDir()
+	repositoryRoot := t.TempDir()
+	root := filepath.Join(repositoryRoot, "services", "app")
+	writeCLITestFile(t, repositoryRoot, ".git/HEAD", "ref: refs/heads/main\n")
 	writeCLITestFile(t, root, "go.mod", "module example.com/app\n")
 	writeCLITestFile(t, root, "Makefile", "verify:\n\tgo test ./...\n")
 
@@ -47,6 +50,9 @@ func TestInitExistingWritesProjectKnowledgeForExplicitPath(t *testing.T) {
 	}
 	if !strings.Contains(output, "Promoted ADRs: 0") {
 		t.Fatalf("expected text output to include promoted ADR count\n%s", output)
+	}
+	if !strings.Contains(output, "Root resolution: explicit_path (") {
+		t.Fatalf("expected text output to include explicit root resolution\n%s", output)
 	}
 	for _, name := range []string{
 		model.ProjectContextFileName,
@@ -80,8 +86,12 @@ func TestInitExistingEmitsJSONResult(t *testing.T) {
 	if err := json.Unmarshal([]byte(output), &result); err != nil {
 		t.Fatalf("decode json output: %v\n%s", err, output)
 	}
-	if result.WorkspaceRoot != root {
-		t.Fatalf("WorkspaceRoot = %q, want %q", result.WorkspaceRoot, root)
+	wantRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatalf("canonicalize expected root: %v", err)
+	}
+	if result.WorkspaceRoot != wantRoot {
+		t.Fatalf("WorkspaceRoot = %q, want %q", result.WorkspaceRoot, wantRoot)
 	}
 	if result.ProjectDir != ".productize/project" {
 		t.Fatalf("ProjectDir = %q, want .productize/project", result.ProjectDir)
@@ -97,7 +107,7 @@ func TestInitExistingDefaultsToDiscoveredWorkspaceRoot(t *testing.T) {
 	if err := os.MkdirAll(nested, 0o755); err != nil {
 		t.Fatalf("mkdir nested dir: %v", err)
 	}
-	writeCLITestFile(t, root, ".productize/config.toml", "")
+	writeCLITestFile(t, root, ".git/HEAD", "ref: refs/heads/main\n")
 	writeCLITestFile(t, root, "go.mod", "module example.com/app\n")
 
 	originalWD, err := os.Getwd()
@@ -115,7 +125,14 @@ func TestInitExistingDefaultsToDiscoveredWorkspaceRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("execute init existing default root: %v\noutput:\n%s", err, output)
 	}
-	var result core.ProjectAdoptionResult
+	var result struct {
+		core.ProjectAdoptionResult
+		RootResolution struct {
+			Root   string `json:"root"`
+			Marker string `json:"marker"`
+			Reason string `json:"reason"`
+		} `json:"root_resolution"`
+	}
 	if err := json.Unmarshal([]byte(output), &result); err != nil {
 		t.Fatalf("decode json output: %v\n%s", err, output)
 	}
@@ -125,6 +142,15 @@ func TestInitExistingDefaultsToDiscoveredWorkspaceRoot(t *testing.T) {
 	}
 	if result.WorkspaceRoot != wantRoot {
 		t.Fatalf("WorkspaceRoot = %q, want %q", result.WorkspaceRoot, wantRoot)
+	}
+	if result.RootResolution.Root != wantRoot {
+		t.Fatalf("root_resolution.root = %q, want %q", result.RootResolution.Root, wantRoot)
+	}
+	if result.RootResolution.Marker != ".git" {
+		t.Fatalf("root_resolution.marker = %q, want .git", result.RootResolution.Marker)
+	}
+	if result.RootResolution.Reason != "git" {
+		t.Fatalf("root_resolution.reason = %q, want git", result.RootResolution.Reason)
 	}
 }
 

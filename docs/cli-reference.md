@@ -2,6 +2,49 @@
 
 This page keeps the long command tables out of the root README.
 
+## `productize onboard existing`
+
+Integrate Productize into a repository that already contains code and project
+knowledge.
+
+```bash
+productize onboard existing [path] [flags]
+```
+
+The command resolves the project root, inventories packages and existing
+documentation, generates canonical project knowledge, installs Productize for
+the selected agent, and registers the workspace. It is deterministic and does
+not invoke an AI model.
+
+| Flag | Default | Description |
+| ---- | ------- | ----------- |
+| `--agent`, `-a` | | Target agent/editor name; repeatable |
+| `--all-agents` | `false` | Install into every supported agent/editor destination |
+| `--global`, `-g` | `false` | Install skills in user scope instead of project scope |
+| `--copy` | `false` | Copy installed assets instead of symlinking |
+| `--core-only` | `false` | Install only core workflow skills |
+| `--no-tactical` | `false` | Compatibility alias for `--core-only` |
+| `--skip-setup` | `false` | Generate knowledge without installing agent assets |
+| `--skip-register` | `false` | Do not start the daemon or register the workspace |
+| `--name` | | Display name used for first workspace registration |
+| `--exclude` | | Repository-relative scan exclusion; repeatable |
+| `--dry-run` | `false` | Preview every step without mutations or daemon startup |
+| `--force` | `false` | Replace unmarked canonical knowledge targets only |
+| `--yes`, `-y` | `false` | Approve the complete non-interactive plan |
+| `--format` | `text` | Output format: `text` or `json` |
+
+Results use `ready`, `needs_review`, or `blocked`. JSON output is versioned and
+includes root-resolution evidence, inventory coverage, per-step results,
+structured diagnostics, and exact next actions. Use `productize init existing`
+when only the generated knowledge needs to be refreshed.
+
+JSON uses `schema_version: 1` with `workspace_root`, `root_resolution`,
+`inventory`, `knowledge`, `setup`, `workspace_registration`, `diagnostics`, and
+`next_actions`. Step statuses are `planned`, `current`, `changed`, `skipped`,
+`needs_review`, or `failed`. Exit code `0` means ready or a feasible dry-run;
+`1` means invalid selection, protection, or required review; `2` means an
+operational or output failure.
+
 ## `productize init existing`
 
 Adopt a mature repository into Productize project knowledge.
@@ -17,6 +60,7 @@ creating PRDs, TechSpecs, or tasks in an existing codebase.
 | Flag | Default | Description |
 | ---- | ------- | ----------- |
 | `--dry-run` | `false` | Preview generated project knowledge without writing files |
+| `--exclude` | | Repository-relative scan exclusion; repeatable |
 | `--force` | `false` | Overwrite existing unmarked project knowledge files |
 | `--format` | `text` | Output format: `text` or `json` |
 
@@ -113,7 +157,8 @@ productize sync [flags]
 Text output reports project knowledge as `current` or `degraded`, followed by
 the source checksum and any updated, unchanged, skipped, or warning entries.
 JSON includes the optional `project_knowledge` object with `updated`,
-`unchanged`, `skipped`, `warnings`, `source_checksum`, and `degraded`. If refresh
+`unchanged`, `skipped`, `warnings`, `source_checksum`, `degraded`, `inventory`,
+`diagnostics`, and `imported_repository_adrs`. If refresh
 is degraded, resolve its warnings and run `productize sync` again to retry.
 
 ## `productize daemon`

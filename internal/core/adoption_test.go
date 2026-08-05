@@ -372,6 +372,298 @@ func TestAdoptExistingProjectHonorsDryRunAndOverwriteSafety(t *testing.T) {
 	}
 }
 
+func TestAdoptExistingProjectIsIdempotentBeforeProductizeDirectoryExists(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeTestFile(t, root, "go.mod", "module example.com/app\n")
+	first, err := adoptExistingProject(context.Background(), model.ProjectAdoptionConfig{WorkspaceRoot: root})
+	if err != nil {
+		t.Fatalf("adoptExistingProject(first): %v", err)
+	}
+	if len(first.Created) != 5 {
+		t.Fatalf("first Created = %#v, want five documents", first.Created)
+	}
+	second, err := adoptExistingProject(context.Background(), model.ProjectAdoptionConfig{WorkspaceRoot: root})
+	if err != nil {
+		t.Fatalf("adoptExistingProject(second): %v", err)
+	}
+	if len(second.Unchanged) != 5 || len(second.Updated) != 0 {
+		t.Fatalf("second adoption was not idempotent: %#v", second)
+	}
+}
+
+func TestAdoptExistingProjectIsByteDeterministicAcrossCreationOrders(t *testing.T) {
+	t.Parallel()
+
+	first := t.TempDir()
+	second := t.TempDir()
+	files := []struct {
+		path    string
+		content string
+	}{
+		{path: "services/api/go.mod", content: "module example.com/api\n"},
+		{path: "apps/web/package.json", content: `{"scripts":{"test":"vitest"},"dependencies":{"react":"19"}}`},
+		{path: "docs/architecture.md", content: "# Design\n\n## Architecture\n\nStable layout.\n"},
+	}
+	for _, file := range files {
+		writeTestFile(t, first, file.path, file.content)
+	}
+	for index := len(files) - 1; index >= 0; index-- {
+		writeTestFile(t, second, files[index].path, files[index].content)
+	}
+
+	firstResult, err := adoptExistingProject(context.Background(), model.ProjectAdoptionConfig{WorkspaceRoot: first})
+	if err != nil {
+		t.Fatalf("adopt first repository: %v", err)
+	}
+	secondResult, err := adoptExistingProject(context.Background(), model.ProjectAdoptionConfig{WorkspaceRoot: second})
+	if err != nil {
+		t.Fatalf("adopt second repository: %v", err)
+	}
+	if firstResult.Inventory.Checksum != secondResult.Inventory.Checksum ||
+		firstResult.SourceChecksum != secondResult.SourceChecksum {
+		t.Fatalf("deterministic checksums differ:\nfirst=%#v\nsecond=%#v", firstResult, secondResult)
+	}
+	for _, name := range []string{
+		model.ProjectContextFileName,
+		model.ProjectConventionsName,
+		model.ProjectArchitectureName,
+		model.ProjectDecisionsFileName,
+		model.ProjectConstraintsName,
+	} {
+		firstContent := readTestFile(t, first, filepath.ToSlash(filepath.Join(".productize", "project", name)))
+		secondContent := readTestFile(t, second, filepath.ToSlash(filepath.Join(".productize", "project", name)))
+		if firstContent != secondContent {
+			t.Fatalf("%s differs by creation order\nfirst:\n%s\nsecond:\n%s", name, firstContent, secondContent)
+		}
+	}
+}
+
+func TestAdoptExistingProjectRendersInventoryDocumentationAndRepositoryADRs(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeTestFile(t, root, ".productize/project/manual.md", "# Human-owned guidance\n")
+	writeTestFile(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	writeTestFile(t, root, "apps/web/package.json", `{
+  "scripts":{"build":"vite build","test":"vitest"},
+  "dependencies":{"react":"19"},
+  "devDependencies":{"vite":"7"}
+}`)
+	writeTestFile(t, root, "services/api/go.mod", "module example.com/api\n")
+	writeTestFile(t, root, "workers/jobs/pyproject.toml", `
+[project]
+name = "jobs"
+dependencies = ["fastapi", "pytest"]
+`)
+	writeTestFile(t, root, "crates/domain/Cargo.toml", `
+[package]
+name = "domain"
+version = "0.1.0"
+`)
+	writeTestFile(t, root, ".github/workflows/verify.yml", "name: Verify\n")
+	writeTestFile(t, root, "docs/system.md", `# System
+
+## Architecture
+
+Requests flow from the web app to the API.
+
+### Internals
+
+The API owns validation.
+
+## Security
+
+All external input must be validated.
+`)
+	writeTestFile(t, root, "docs/adrs/ADR-004.md", `# ADR-004: Keep validation at boundaries
+
+## Status
+
+Accepted
+
+## Decision
+
+Validate input at service boundaries.
+
+## Constraints
+
+- Services must reject malformed input.
+`)
+	writeTestFile(t, root, "docs/adrs/ADR-005.md", `# ADR-005: Consider shared validation
+
+## Status
+
+Proposed
+
+## Decision
+
+Evaluate a shared validation service.
+`)
+
+	result, err := adoptExistingProject(context.Background(), model.ProjectAdoptionConfig{WorkspaceRoot: root})
+	if err != nil {
+		t.Fatalf("adoptExistingProject: %v", err)
+	}
+	if result.ImportedRepositoryADRs != 1 {
+		t.Fatalf("ImportedRepositoryADRs = %d, want 1", result.ImportedRepositoryADRs)
+	}
+	if result.PromotedADRs != 0 {
+		t.Fatalf("PromotedADRs = %d, want workflow-only count 0", result.PromotedADRs)
+	}
+	if got, want := result.Inventory.UnitsDetected, 4; got != want {
+		t.Fatalf("UnitsDetected = %d, want %d", got, want)
+	}
+	if got := readTestFile(t, root, ".productize/project/manual.md"); got != "# Human-owned guidance\n" {
+		t.Fatalf("manual.md changed: %q", got)
+	}
+
+	contextDoc := readTestFile(t, root, ".productize/project/context.md")
+	for _, snippet := range []string{
+		"## Knowledge Coverage",
+		"Inventory checksum:",
+		"`apps/web` (node)",
+		"`services/api` (go)",
+		"`workers/jobs` (python)",
+		"`crates/domain` (rust)",
+	} {
+		if !strings.Contains(contextDoc, snippet) {
+			t.Fatalf("context.md missing %q\n%s", snippet, contextDoc)
+		}
+	}
+	conventions := readTestFile(t, root, ".productize/project/conventions.md")
+	if !strings.Contains(conventions, "### `apps/web`") || !strings.Contains(conventions, "`pnpm build`") ||
+		!strings.Contains(conventions, ".github/workflows/verify.yml") {
+		t.Fatalf("conventions.md missing working-directory-qualified commands\n%s", conventions)
+	}
+	architecture := readTestFile(t, root, ".productize/project/architecture.md")
+	if !strings.Contains(architecture, "Requests flow from the web app to the API.") ||
+		!strings.Contains(architecture, "###### Internals") {
+		t.Fatalf("architecture.md missing safely imported architecture\n%s", architecture)
+	}
+	decisions := readTestFile(t, root, ".productize/project/decisions.md")
+	if !strings.Contains(decisions, "Validate input at service boundaries.") ||
+		!strings.Contains(decisions, "ADR-005") ||
+		!strings.Contains(decisions, "status `proposed`") {
+		t.Fatalf("decisions.md missing canonical/non-canonical repository ADRs\n%s", decisions)
+	}
+	constraints := readTestFile(t, root, ".productize/project/constraints.md")
+	if !strings.Contains(constraints, "All external input must be validated.") ||
+		!strings.Contains(constraints, "Services must reject malformed input.") {
+		t.Fatalf("constraints.md missing imported constraints\n%s", constraints)
+	}
+
+	second, err := adoptExistingProject(context.Background(), model.ProjectAdoptionConfig{WorkspaceRoot: root})
+	if err != nil {
+		t.Fatalf("adoptExistingProject(second): %v", err)
+	}
+	if len(second.Unchanged) != 5 || len(second.Created) != 0 || len(second.Updated) != 0 {
+		t.Fatalf("second adoption was not idempotent: %#v", second)
+	}
+}
+
+func TestAdoptExistingProjectHonorsConfiguredExclusionsAndDocumentLimit(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeTestFile(t, root, ".productize/config.toml", `[project_knowledge]
+exclude = ["fixtures/**"]
+max_document_bytes = 800
+`)
+	writeTestFile(t, root, "go.mod", "module example.com/app\n")
+	writeTestFile(t, root, "fixtures/generated/package.json", `{"scripts":{"build":"ignored"}}`)
+	writeTestFile(
+		t,
+		root,
+		"docs/architecture.md",
+		"# Design\n\n## Architecture\n\n"+strings.Repeat("A durable architectural statement. ", 200),
+	)
+
+	result, err := adoptExistingProject(context.Background(), model.ProjectAdoptionConfig{WorkspaceRoot: root})
+	if err != nil {
+		t.Fatalf("adoptExistingProject: %v", err)
+	}
+	if result.Inventory.UnitsDetected != 1 {
+		t.Fatalf("UnitsDetected = %d, expected excluded fixture to be absent", result.Inventory.UnitsDetected)
+	}
+	if !containsDiagnostic(result.Diagnostics, "generated_document_truncated") {
+		t.Fatalf("expected generated document limit diagnostic: %#v", result.Diagnostics)
+	}
+	for _, name := range []string{
+		model.ProjectContextFileName,
+		model.ProjectConventionsName,
+		model.ProjectArchitectureName,
+		model.ProjectDecisionsFileName,
+		model.ProjectConstraintsName,
+	} {
+		content := readTestFile(t, root, filepath.ToSlash(filepath.Join(".productize", "project", name)))
+		if len(content) > 800 {
+			t.Fatalf("%s size = %d, want <= 800", name, len(content))
+		}
+		if !strings.Contains(content, projectKnowledgeMarker) {
+			t.Fatalf("%s lost generated ownership marker after truncation", name)
+		}
+	}
+}
+
+func TestAdoptExistingProjectLimitsWorkflowSourcesAndPreservesValidSiblings(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeTestFile(t, root, ".productize/config.toml", `[project_knowledge]
+max_source_bytes = 256
+max_section_bytes = 48
+max_document_bytes = 32768
+`)
+	writeTestFile(t, root, "go.mod", "module example.com/app\n")
+	writeTestFile(t, root, ".productize/tasks/feature/adrs/adr-001.md", acceptedADR("Keep valid sibling"))
+	writeTestFile(t, root, ".productize/tasks/feature/adrs/adr-002.md", `# ADR-002: Oversized source
+
+## Status
+
+Accepted
+
+## Decision
+
+`+strings.Repeat("oversized decision ", 80)+"\n")
+	writeTestFile(t, root, ".productize/tasks/feature/memory/MEMORY.md", `# Workflow Memory
+
+## Shared Decisions
+
+- `+strings.Repeat("durable memory ", 12)+`
+`)
+
+	result, err := adoptExistingProject(context.Background(), model.ProjectAdoptionConfig{WorkspaceRoot: root})
+	if err != nil {
+		t.Fatalf("adoptExistingProject: %v", err)
+	}
+	if result.PromotedADRs != 1 {
+		t.Fatalf("PromotedADRs = %d, want one valid sibling", result.PromotedADRs)
+	}
+	if !containsDiagnostic(result.Diagnostics, "workflow_adr_source_too_large") ||
+		!containsDiagnostic(result.Diagnostics, "workflow_memory_section_truncated") {
+		t.Fatalf("expected workflow limit diagnostics: %#v", result.Diagnostics)
+	}
+	if result.Inventory.UnresolvedFindings < 2 {
+		t.Fatalf("UnresolvedFindings = %d, want workflow findings included", result.Inventory.UnresolvedFindings)
+	}
+	decisions := readTestFile(t, root, ".productize/project/decisions.md")
+	if !strings.Contains(decisions, "Keep valid sibling") ||
+		!strings.Contains(decisions, "[Truncated by Productize]") {
+		t.Fatalf("partial workflow knowledge was not preserved\n%s", decisions)
+	}
+}
+
+func containsDiagnostic(values []model.ProjectKnowledgeDiagnostic, code string) bool {
+	for _, value := range values {
+		if value.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
 func acceptedADR(title string) string {
 	return "# ADR-001: " + title + "\n\n## Status\n\nAccepted\n\n## Decision\n\nUse it.\n"
 }
