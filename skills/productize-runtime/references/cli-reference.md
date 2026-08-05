@@ -36,7 +36,7 @@ productize init existing ../my-app --dry-run
 productize init existing --format json
 ```
 
-Writes `.productize/project/inventory.md`, `context.md`, `conventions.md`,
+Writes `.productize/project/context.md`, `conventions.md`,
 `architecture.md`, and `decisions.md`. The command is deterministic and does
 not invoke an AI model.
 

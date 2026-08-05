@@ -20,7 +20,7 @@ docs, conventions, or prior Productize workflows.
 2. Review generated docs under `.productize/project/`.
 3. Re-run when repo structure, commands, conventions, ADRs, or shared workflow memory changes.
 
-**Output:** `inventory.md`, `context.md`, `conventions.md`, `architecture.md`, and `decisions.md`.
+**Output:** `context.md`, `conventions.md`, `architecture.md`, and `decisions.md`.
 
 The command is deterministic and does not invoke an AI model.
 

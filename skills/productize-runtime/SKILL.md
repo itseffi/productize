@@ -145,7 +145,6 @@ For detailed skill descriptions and inputs/outputs, read `references/skills-refe
 .productize/
   config.toml                          # Workspace configuration
   project/
-    inventory.md                        # Deterministic repository inventory
     context.md                          # Project context pack for future work
     conventions.md                      # Detected commands and instruction sources
     architecture.md                     # Deterministic directory/package map

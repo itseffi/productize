@@ -32,6 +32,27 @@ func TestRefreshProjectKnowledgeAfterArchivePromotesAcceptedADRs(t *testing.T) {
 	}
 }
 
+// Archiving moves the workflow directory before the refresh runs, so this
+// exercises the real post-archive layout rather than simulating it in place.
+func TestRefreshProjectKnowledgeAfterArchivePromotesArchivedWorkflowMemory(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeTestFile(t, root, "go.mod", "module example.com/app\n")
+	writeTestFile(t, root, ".productize/tasks/_archived/1700000000-feature/adrs/adr-001.md",
+		acceptedADR("Keep archived decisions"))
+	writeTestFile(t, root, ".productize/tasks/_archived/1700000000-feature/memory/MEMORY.md",
+		"# Workflow Memory\n\n## Shared Decisions\n\n- Archived memory must survive archiving.\n")
+
+	result := &model.ArchiveResult{Archived: 1}
+	refreshProjectKnowledgeAfterArchive(context.Background(), root, result)
+
+	decisions := readTestFile(t, root, ".productize/project/decisions.md")
+	if !strings.Contains(decisions, "Archived memory must survive archiving.") {
+		t.Fatalf("expected archived workflow memory to be promoted, got:\n%s", decisions)
+	}
+}
+
 func TestRefreshProjectKnowledgeAfterArchiveSkipsWhenNothingArchived(t *testing.T) {
 	t.Parallel()
 

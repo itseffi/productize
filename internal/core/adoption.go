@@ -396,8 +396,15 @@ func scanArchivedWorkflows(ctx context.Context, root string, archivedRoot string
 			continue
 		}
 		scan.ArchivedWorkflows = append(scan.ArchivedWorkflows, entry.Name())
-		if err := scanWorkflowADRs(ctx, root, filepath.Join(archivedRoot, entry.Name()), scan); err != nil {
+		workflowDir := filepath.Join(archivedRoot, entry.Name())
+		if err := scanWorkflowADRs(ctx, root, workflowDir, scan); err != nil {
 			return err
+		}
+		// Archived workflows keep their durable memory: archiving moves the
+		// directory, so skipping this would drop a workflow's shared memory from
+		// project knowledge the moment it is archived.
+		if memory := scanWorkflowMemory(root, entry.Name(), workflowDir); len(memory.Sections) > 0 {
+			scan.WorkflowMemories = append(scan.WorkflowMemories, memory)
 		}
 	}
 	return nil
