@@ -22,6 +22,8 @@ func (r *Run) Replay(fromSeq uint64) iter.Seq2[events.Event, error] {
 			return
 		}
 
+		// errStopReplay means yield already returned false; the range-over-func
+		// contract forbids calling yield again, so it must not be reported.
 		if err := replayRemoteEvents(
 			context.Background(),
 			r.client,
@@ -29,7 +31,7 @@ func (r *Run) Replay(fromSeq uint64) iter.Seq2[events.Event, error] {
 			fromSeq,
 			RemoteCursor{},
 			yield,
-		); err != nil {
+		); err != nil && !errors.Is(err, errStopReplay) {
 			yield(events.Event{}, err)
 		}
 	}
