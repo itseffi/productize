@@ -129,6 +129,10 @@ func (s *commandState) applyProjectConfig(cmd *cobra.Command, cfg workspace.Proj
 	switch s.kind {
 	case commandKindTasksRun:
 		applyConfig(cmd, "attach", cfg.Runs.DefaultAttachMode, func(val string) { s.attachMode = val })
+		applyConfig(cmd, "concurrent", cfg.Tasks.Run.Concurrent, func(val int) { s.concurrent = val })
+		applyConfig(cmd, "verify-command", cfg.Tasks.Run.VerifyCommand, func(val string) {
+			s.verificationCommand = val
+		})
 		applyConfig(cmd, "format", cfg.Tasks.Run.OutputFormat, func(val string) { s.outputFormat = val })
 		s.configuredTaskRuntimeRules = model.CloneTaskRuntimeRules(
 			derefTaskRuntimeRulesConfig(cfg.Tasks.Run.TaskRuntimeRules),

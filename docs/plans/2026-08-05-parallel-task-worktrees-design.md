@@ -66,11 +66,12 @@ The existing run journal and daemon read models will record scheduler state,
 including task attempts, dependencies, waves, branches, worktrees, commits,
 merge outcomes, verification outcomes, blocked tasks, and next actions.
 
-Cancellation stops owned agent processes and prevents new tasks from starting.
-Successful integration commits remain recoverable. Worktrees containing failed
-or uncommitted changes are retained; clean completed worktrees may be removed.
-A rerun resumes from durable task and integration state without duplicating
-completed work.
+Cancellation stops and drains owned agent processes and prevents new tasks from
+starting. Worktrees containing failed or uncommitted changes are retained;
+clean completed worktrees may be removed. Verified successful tasks are safely
+finalized even when a sibling fails, so a normal rerun uses their completed task
+metadata and does not duplicate completed work. Interrupted daemon processes
+retain their checkpoint, branches, and worktrees for manual recovery.
 
 Independent tasks may finish after another task fails, but dependents of a
 failed or unmerged task remain blocked. The run reports partial progress rather
@@ -83,7 +84,7 @@ The coordinator verifies every integrated wave and performs final verification
 before advancing the starting branch.
 
 Tests cover graph validation, deterministic waves, bounded concurrency, task
-failure, merge conflict, cancellation, crash recovery, dirty repositories,
+failure, merge conflict, cancellation, retained-resource recovery, dirty repositories,
 changed starting branches, worktree cleanup and retention, dry-run purity,
 workflow-memory folding, daemon transport, and race safety. Repository
 acceptance requires `make verify`.

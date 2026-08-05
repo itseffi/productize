@@ -122,11 +122,13 @@ Update the Productize CLI to the latest release. No flags.
 
 ### `productize tasks run`
 
-Execute PRD task files sequentially from a workflow directory through the shared daemon.
+Execute PRD task files from a workflow directory through the shared daemon.
+The default concurrency of one preserves sequential execution.
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
 | `--name` | string | | Task workflow name (resolves to `.productize/tasks/<name>`) |
+| `--concurrent` | int | 1 | Maximum dependency-ready tasks to execute concurrently; must be positive |
 | `--include-completed` | bool | false | Include tasks already marked as completed |
 | `--skip-validation` | bool | false | Skip task metadata preflight check |
 | `--force` | bool | false | Continue after validation fails in non-interactive mode |
@@ -134,13 +136,23 @@ Execute PRD task files sequentially from a workflow directory through the shared
 | `--stream` | bool | false | Force textual stream attach mode |
 | `--detach` | bool | false | Start the run without attaching a client |
 | `--task-runtime` | string[] | | Per-task runtime override rules |
+| `--verify-command` | string | | Shell command used to verify integrated parallel task changes |
 | + common flags | | | `--ide`, `--model`, `--reasoning-effort`, `--add-dir`, `--auto-commit`, `--dry-run` |
 
 ```
 productize tasks run multi-repo --ide claude
+productize tasks run multi-repo --concurrent 3 --verify-command "make verify"
 productize tasks run --name multi-repo --ide codex --auto-commit
 productize tasks run multi-repo --stream
 ```
+
+Task batch size remains fixed at one. `--detach` affects client presentation
+only; it does not change scheduling or isolation. Parallel execution requires a
+verification command unless Productize discovers a Make `verify` target, Node
+`verify`/`test` script, Go module, or Rust workspace. Verification is enforced
+after every merged wave and before finalization. Parallel dry-run is local and
+read-only and does not start the daemon or create Git resources. Parallel task
+runs reject `--add-dir` because external directories are not worktree-isolated.
 
 ### `productize exec [prompt]`
 

@@ -36,6 +36,19 @@ var (
 
 type daemonCommandContextKey string
 
+func TestValidateTaskRunOptionsRejectsSharedAdditionalDirectoriesInParallelMode(t *testing.T) {
+	t.Parallel()
+
+	state := &commandState{runtimeConfig: runtimeConfig{
+		concurrent: 2,
+		addDirs:    []string{"../shared"},
+	}}
+	err := state.validateTaskRunOptions(&cobra.Command{})
+	if err == nil || !strings.Contains(err.Error(), "do not support --add-dir") {
+		t.Fatalf("validateTaskRunOptions() error = %v, want parallel add-dir rejection", err)
+	}
+}
+
 type stubDaemonCommandClient struct {
 	target          apiclient.Target
 	health          apicore.DaemonHealth
@@ -1565,8 +1578,9 @@ func TestBuildTaskRunRuntimeOverridesIncludesOnlyExplicitFlags(t *testing.T) {
 
 	state := newCommandState(commandKindTasksRun, "")
 	cmd := newTaskRunPresentationCommand(state)
-	addCommonFlags(cmd, state, commonFlagOptions{})
+	addCommonFlags(cmd, state, commonFlagOptions{includeConcurrent: true})
 	cmd.Flags().BoolVar(&state.includeCompleted, "include-completed", false, "include completed")
+	cmd.Flags().StringVar(&state.verificationCommand, "verify-command", "", "verify command")
 
 	if err := cmd.Flags().Set("dry-run", "true"); err != nil {
 		t.Fatalf("set dry-run: %v", err)
@@ -1588,8 +1602,43 @@ func TestBuildTaskRunRuntimeOverridesIncludesOnlyExplicitFlags(t *testing.T) {
 	if overrides.IncludeCompleted == nil || !*overrides.IncludeCompleted {
 		t.Fatalf("expected explicit include-completed override, got %#v", overrides)
 	}
-	if overrides.AutoCommit != nil || overrides.Model != nil || overrides.Timeout != nil {
+	if overrides.AutoCommit != nil || overrides.Concurrent != nil || overrides.Model != nil ||
+		overrides.Timeout != nil || overrides.VerificationCommand != nil {
 		t.Fatalf("expected unset flags to remain absent, got %#v", overrides)
+	}
+}
+
+func TestTasksRunRejectsInvalidParallelRunFlagsBeforeDaemonStartup(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{name: "zero concurrency", args: []string{"demo", "--concurrent", "0"}, wantErr: "--concurrent"},
+		{name: "negative concurrency", args: []string{"demo", "--concurrent", "-1"}, wantErr: "--concurrent"},
+		{name: "blank verify command", args: []string{"demo", "--verify-command", "   "}, wantErr: "--verify-command"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateCLIConfigHome(t)
+			chdirCLITest(t, t.TempDir())
+
+			cmd := newTasksRunCommandWithDefaults(nil, commandStateDefaults{
+				commandStateCallbacks: commandStateCallbacks{
+					isInteractive: func() bool { return false },
+				},
+			})
+			cmd.SetArgs(tt.args)
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("Execute() error = %v, want %q", err, tt.wantErr)
+			}
+			var exitErr interface{ ExitCode() int }
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+				t.Fatalf("Execute() error = %v, want exit code 1", err)
+			}
+		})
 	}
 }
 
@@ -1598,8 +1647,9 @@ func TestBuildTaskRunRuntimeOverridesIncludesAllExplicitRuntimeFlags(t *testing.
 
 	state := newCommandState(commandKindTasksRun, "")
 	cmd := newTaskRunPresentationCommand(state)
-	addCommonFlags(cmd, state, commonFlagOptions{})
+	addCommonFlags(cmd, state, commonFlagOptions{includeConcurrent: true})
 	cmd.Flags().BoolVar(&state.includeCompleted, "include-completed", false, "include completed")
+	cmd.Flags().StringVar(&state.verificationCommand, "verify-command", "", "verify command")
 	cmd.Flags().Var(
 		newTaskRuntimeFlagValue(&state.executionTaskRuntimeRules),
 		"task-runtime",
@@ -1615,6 +1665,10 @@ func TestBuildTaskRunRuntimeOverridesIncludesAllExplicitRuntimeFlags(t *testing.
 
 	mustSetFlag("auto-commit", "true")
 	state.autoCommit = true
+	mustSetFlag("concurrent", "3")
+	state.concurrent = 3
+	mustSetFlag("verify-command", "make verify")
+	state.verificationCommand = "make verify"
 	mustSetFlag("ide", "claude")
 	state.ide = "claude"
 	mustSetFlag("model", "gpt-5.5")
@@ -1643,6 +1697,12 @@ func TestBuildTaskRunRuntimeOverridesIncludesAllExplicitRuntimeFlags(t *testing.
 
 	if overrides.AutoCommit == nil || !*overrides.AutoCommit {
 		t.Fatalf("expected auto-commit override, got %#v", overrides)
+	}
+	if overrides.Concurrent == nil || *overrides.Concurrent != 3 {
+		t.Fatalf("expected concurrent override, got %#v", overrides)
+	}
+	if overrides.VerificationCommand == nil || *overrides.VerificationCommand != "make verify" {
+		t.Fatalf("expected verification command override, got %#v", overrides)
 	}
 	if overrides.IDE == nil || *overrides.IDE != "claude" {
 		t.Fatalf("expected ide override, got %#v", overrides)

@@ -395,8 +395,10 @@ export interface WorkflowMemoryContext {
   directory?: string;
   workflow_path?: string;
   task_path?: string;
+  dependency_paths?: string[];
   workflow_needs_compaction?: boolean;
   task_needs_compaction?: boolean;
+  task_local_only?: boolean;
 }
 
 /** Mirrors the prompt build input snapshot exposed to prompt hooks. */
@@ -491,6 +493,9 @@ export interface RuntimeConfig {
   auto_commit?: boolean;
   concurrent?: number;
   batch_size?: number;
+  verification_command?: string;
+  task_ids?: string[];
+  task_memory_local_only?: boolean;
   ide?: string;
   model?: string;
   add_dirs?: string[];
@@ -997,6 +1002,7 @@ export interface RunConfig {
   auto_commit?: boolean;
   concurrent?: number;
   batch_size?: number;
+  verification_command?: string;
   ide?: string;
   model?: string;
   add_dirs?: string[];

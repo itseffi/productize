@@ -351,6 +351,9 @@ func assertRuntimeConfig(t *testing.T, got *model.RuntimeConfig, want core.Confi
 	if got.BatchSize != want.BatchSize {
 		t.Fatalf("unexpected batch size: %d", got.BatchSize)
 	}
+	if got.VerificationCommand != want.VerificationCommand {
+		t.Fatalf("unexpected verification command: %q", got.VerificationCommand)
+	}
 	if got.IDE != string(want.IDE) {
 		t.Fatalf("unexpected ide: %q", got.IDE)
 	}
@@ -441,6 +444,7 @@ func testCoreConfig() core.Config {
 		AutoCommit:                 true,
 		Concurrent:                 2,
 		BatchSize:                  1,
+		VerificationCommand:        "make verify",
 		IDE:                        core.IDECodex,
 		Model:                      "gpt-5.5",
 		AddDirs:                    []string{"docs", "src"},

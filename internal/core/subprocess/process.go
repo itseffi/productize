@@ -57,10 +57,7 @@ func Launch(ctx context.Context, cfg LaunchConfig) (*Process, error) {
 	cmd.Env = append([]string(nil), cfg.Env...)
 	cmd.Dir = strings.TrimSpace(cfg.WorkingDir)
 	cmd.WaitDelay = cfg.WaitDelay
-	cmd.Cancel = func() error {
-		return forceTerminateProcess(cmd)
-	}
-	if err := configureCommand(cmd); err != nil {
+	if err := ConfigureCommand(cmd); err != nil {
 		return nil, err
 	}
 
@@ -101,6 +98,18 @@ func Launch(ctx context.Context, cfg LaunchConfig) (*Process, error) {
 	go process.waitForExit()
 
 	return process, nil
+}
+
+// ConfigureCommand gives an exec command the same process-group cancellation
+// semantics used by Launch. Call it before starting the command.
+func ConfigureCommand(cmd *exec.Cmd) error {
+	if err := configureCommand(cmd); err != nil {
+		return err
+	}
+	cmd.Cancel = func() error {
+		return forceTerminateProcess(cmd)
+	}
+	return nil
 }
 
 // Stdin returns the subprocess stdin pipe.

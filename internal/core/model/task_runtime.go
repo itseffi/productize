@@ -93,6 +93,7 @@ func (cfg *RuntimeConfig) Clone() *RuntimeConfig {
 	cloned := *cfg
 	cloned.AddDirs = append([]string(nil), cfg.AddDirs...)
 	cloned.TaskRuntimeRules = CloneTaskRuntimeRules(cfg.TaskRuntimeRules)
+	cloned.TaskIDs = append([]string(nil), cfg.TaskIDs...)
 	return &cloned
 }
 

@@ -16,6 +16,11 @@ Maintain the workflow memory files provided by the caller.
 
 ## Workflow
 
+If the caller marks the task as isolated or task-local-only for parallel
+execution, read the shared workflow memory as required context but never modify
+it. Write all new facts only to the current task memory file. The Productize
+coordinator owns shared-memory reconstruction after task branches are merged.
+
 1. Load the memory state before editing code.
    - Read the shared workflow memory file and the current task memory file before making any code change.
    - Treat these files as mandatory context for the run, not optional notes.
@@ -38,6 +43,9 @@ Maintain the workflow memory files provided by the caller.
 - Do not duplicate facts that are obvious from the repository, git diff, task file, or PRD documents.
 - Do not read unrelated task memory files unless the shared workflow memory or the caller explicitly points to them.
 - Keep shared memory durable and cross-task. Keep task memory local and operational.
+- In isolated parallel execution, never write shared workflow memory even when
+  a durable fact would normally qualify for promotion; record it in task memory
+  for coordinator promotion after integration.
 
 ## Promotion Decision Test
 

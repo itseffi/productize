@@ -29,7 +29,7 @@ The standard development pipeline follows these phases in order. Each phase prod
 4. **Requirements** -- `/create-prd` creates a business-focused Product Requirements Document at `.productize/tasks/<slug>/_prd.md` with ADRs.
 5. **Technical Design** -- `/create-techspec` translates the PRD into a technical specification at `.productize/tasks/<slug>/_techspec.md` with ADRs.
 6. **Task Decomposition** -- `/create-tasks` breaks down the PRD and TechSpec into independently implementable task files (`task_01.md`, `task_02.md`, etc.) and a master list at `_tasks.md`.
-7. **Execution** -- `productize tasks run <slug> --ide <runtime>` dispatches task files sequentially to the configured AI agent for implementation.
+7. **Execution** -- `productize tasks run <slug> --ide <runtime>` dispatches task files to the configured AI agent. Execution is sequential by default; `--concurrent N` enables bounded parallel execution of dependency-ready tasks.
 8. **Review** -- `/review-round` (manual AI review) or `productize reviews fetch <slug> --provider coderabbit --pr <N>` (external provider) produces review issue files under `reviews-NNN/`.
 9. **Remediation** -- `productize reviews fix <slug>` processes review issues, triages, fixes, and verifies each one.
 10. **Archive** -- `productize archive --name <slug>` moves fully completed workflows to `.productize/tasks/_archived/`, then refreshes project knowledge.
@@ -76,7 +76,7 @@ For a detailed step-by-step walkthrough of each phase, read `references/workflow
 | **Workflow Execution** | | |
 | `productize daemon` | Manage the home-scoped daemon lifecycle | `start`, `status`, `stop` |
 | `productize workspaces` | Inspect and manage daemon workspace registrations | `list`, `show`, `register`, `unregister`, `resolve` |
-| `productize tasks run` | Execute PRD task files through the daemon | `--name`, `--attach`, `--stream`, `--detach`, `--task-runtime` |
+| `productize tasks run` | Execute PRD task files through the daemon | `--name`, `--concurrent`, `--verify-command`, `--attach`, `--stream`, `--detach`, `--task-runtime` |
 | `productize exec` | Execute an ad hoc prompt | `--agent`, `--format`, `--prompt-file`, `--persist`, `--run-id` |
 | `productize runs` | Attach, watch, and purge daemon-managed runs | `attach`, `watch`, `purge` |
 | **Review** | | |
@@ -222,7 +222,9 @@ add_dirs = ["../shared-lib"]
 types = ["frontend", "backend", "docs", "test", "infra", "refactor", "chore", "bugfix"]
 
 [tasks.run]
+concurrent = 1
 include_completed = false
+verify_command = "make verify"
 
 [fix_reviews]
 concurrent = 2

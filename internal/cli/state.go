@@ -33,6 +33,7 @@ type runtimeConfig struct {
 	autoCommit                    bool
 	concurrent                    int
 	batchSize                     int
+	verificationCommand           string
 	attachMode                    string
 	untilClean                    bool
 	maxRounds                     int
@@ -198,7 +199,7 @@ func addCommonFlags(cmd *cobra.Command, state *commandState, opts commonFlagOpti
 		"Include automatic commit instructions at task/batch completion",
 	)
 	if opts.includeConcurrent {
-		cmd.Flags().IntVar(&state.concurrent, "concurrent", 1, "Number of batches to process in parallel")
+		cmd.Flags().IntVar(&state.concurrent, "concurrent", 1, "Maximum number of jobs to process concurrently")
 	}
 	cmd.Flags().StringVar(
 		&state.ide,
@@ -309,21 +310,22 @@ func (s *commandState) buildConfig() (core.Config, error) {
 		ReviewsDir:    s.reviewsDir,
 		TasksDir:      s.tasksDir,
 
-		DryRun:           s.dryRun,
-		AutoCommit:       s.autoCommit,
-		Concurrent:       s.concurrent,
-		BatchSize:        s.batchSize,
-		AgentName:        s.agentName,
-		IDE:              core.IDE(s.ide),
-		Model:            s.model,
-		AddDirs:          core.NormalizeAddDirs(s.addDirs),
-		TailLines:        s.tailLines,
-		ReasoningEffort:  s.reasoningEffort,
-		AccessMode:       s.accessMode,
-		ExplicitRuntime:  s.explicitRuntime,
-		TaskRuntimeRules: s.taskRuntimeRules(),
-		IncludeCompleted: s.includeCompleted,
-		IncludeResolved:  s.includeResolved,
+		DryRun:              s.dryRun,
+		AutoCommit:          s.autoCommit,
+		Concurrent:          s.concurrent,
+		BatchSize:           s.batchSize,
+		VerificationCommand: s.verificationCommand,
+		AgentName:           s.agentName,
+		IDE:                 core.IDE(s.ide),
+		Model:               s.model,
+		AddDirs:             core.NormalizeAddDirs(s.addDirs),
+		TailLines:           s.tailLines,
+		ReasoningEffort:     s.reasoningEffort,
+		AccessMode:          s.accessMode,
+		ExplicitRuntime:     s.explicitRuntime,
+		TaskRuntimeRules:    s.taskRuntimeRules(),
+		IncludeCompleted:    s.includeCompleted,
+		IncludeResolved:     s.includeResolved,
 
 		Mode:                       s.mode,
 		OutputFormat:               core.OutputFormat(s.outputFormat),

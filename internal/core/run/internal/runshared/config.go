@@ -19,6 +19,7 @@ type Config struct {
 	AutoCommit             bool
 	Concurrent             int
 	BatchSize              int
+	VerificationCommand    string
 	IDE                    string
 	Model                  string
 	AddDirs                []string
@@ -117,6 +118,7 @@ func NewConfig(src *model.RuntimeConfig, runArtifacts model.RunArtifacts) *Confi
 		AutoCommit:             src.AutoCommit,
 		Concurrent:             src.Concurrent,
 		BatchSize:              src.BatchSize,
+		VerificationCommand:    src.VerificationCommand,
 		IDE:                    src.IDE,
 		Model:                  src.Model,
 		AddDirs:                append([]string(nil), src.AddDirs...),

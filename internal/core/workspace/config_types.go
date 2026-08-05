@@ -40,9 +40,11 @@ type RuntimeOverrides struct {
 type DefaultsConfig RuntimeOverrides
 
 type TaskRunConfig struct {
+	Concurrent       *int                     `toml:"concurrent"`
 	IncludeCompleted *bool                    `toml:"include_completed"`
 	OutputFormat     *string                  `toml:"output_format"`
 	TaskRuntimeRules *[]model.TaskRuntimeRule `toml:"task_runtime_rules"`
+	VerifyCommand    *string                  `toml:"verify_command"`
 }
 
 type TasksConfig struct {

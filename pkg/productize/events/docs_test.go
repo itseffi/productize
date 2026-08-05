@@ -41,6 +41,7 @@ func TestEventsDocumentationEnumeratesAllPublicKinds(t *testing.T) {
 		EventKindTaskFileSkipped,
 		EventKindTaskMetadataRefreshed,
 		EventKindTaskMemoryUpdated,
+		EventKindTaskSchedulerUpdated,
 		EventKindArtifactUpdated,
 		EventKindExtensionLoaded,
 		EventKindExtensionReady,

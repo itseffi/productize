@@ -105,6 +105,7 @@ type Config struct {
 	AutoCommit                 bool
 	Concurrent                 int
 	BatchSize                  int
+	VerificationCommand        string
 	IDE                        IDE
 	Model                      string
 	AddDirs                    []string
@@ -355,6 +356,7 @@ func (cfg Config) RuntimeConfig() *model.RuntimeConfig {
 		AutoCommit:                 cfg.AutoCommit,
 		Concurrent:                 cfg.Concurrent,
 		BatchSize:                  cfg.BatchSize,
+		VerificationCommand:        cfg.VerificationCommand,
 		IDE:                        string(cfg.IDE),
 		Model:                      cfg.Model,
 		AddDirs:                    NormalizeAddDirs(cfg.AddDirs),

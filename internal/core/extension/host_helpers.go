@@ -141,6 +141,7 @@ type RunConfig struct {
 	AutoCommit             bool                `json:"auto_commit,omitempty"`
 	Concurrent             int                 `json:"concurrent,omitempty"`
 	BatchSize              int                 `json:"batch_size,omitempty"`
+	VerificationCommand    string              `json:"verification_command,omitempty"`
 	IDE                    string              `json:"ide,omitempty"`
 	Model                  string              `json:"model,omitempty"`
 	AddDirs                []string            `json:"add_dirs,omitempty"`

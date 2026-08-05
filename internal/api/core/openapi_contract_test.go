@@ -168,6 +168,17 @@ func TestOpenAPIContractKeepsWorkspaceContextAndProblemSemantics(t *testing.T) {
 	if schemaRequires(taskRunSchema, "workspace") {
 		t.Fatal("TaskRunRequest must not require workspace")
 	}
+	taskRunProperties := getMap(t, taskRunSchema, "properties")
+	taskRuntimeOverrides := getMap(t, taskRunProperties, "runtime_overrides")
+	taskRuntimeProperties := getMap(t, taskRuntimeOverrides, "properties")
+	concurrent := getMap(t, taskRuntimeProperties, "concurrent")
+	if concurrent["type"] != "integer" || concurrent["minimum"] != float64(1) {
+		t.Fatalf("TaskRunRequest concurrent schema = %#v, want positive integer", concurrent)
+	}
+	verificationCommand := getMap(t, taskRuntimeProperties, "verification_command")
+	if verificationCommand["type"] != "string" || verificationCommand["minLength"] != float64(1) {
+		t.Fatalf("TaskRunRequest verification command schema = %#v, want non-empty string", verificationCommand)
+	}
 	reviewRunSchema := getSchema(t, spec, "ReviewRunRequest")
 	if schemaRequires(reviewRunSchema, "workspace") {
 		t.Fatal("ReviewRunRequest must not require workspace")

@@ -861,6 +861,10 @@ default_attach_mode = "stream"
 	writeCLIWorkspaceConfig(t, workspaceRoot, `
 [runs]
 default_attach_mode = "detach"
+
+[tasks.run]
+concurrent = 3
+verify_command = "make verify"
 `)
 
 	nestedDir := filepath.Join(workspaceRoot, "pkg", "feature")
@@ -940,7 +944,6 @@ default_attach_mode = "detach"
 		"tasks",
 		"run",
 		"demo",
-		"--dry-run",
 		"--include-completed",
 	)
 	if err != nil {
@@ -972,11 +975,75 @@ default_attach_mode = "detach"
 		t.Fatalf("unexpected presentation mode: %q", readyClient.startRequest.PresentationMode)
 	}
 	overrides := decodeTaskRunOverrides(t, readyClient.startRequest.RuntimeOverrides)
-	if overrides.DryRun == nil || !*overrides.DryRun {
-		t.Fatalf("expected dry-run override in request, got %#v", overrides)
+	if overrides.DryRun != nil {
+		t.Fatalf("did not expect dry-run override in request, got %#v", overrides)
 	}
 	if overrides.IncludeCompleted == nil || !*overrides.IncludeCompleted {
 		t.Fatalf("expected include-completed override in request, got %#v", overrides)
+	}
+	if overrides.Concurrent == nil || *overrides.Concurrent != 3 {
+		t.Fatalf("expected configured concurrency in detached request, got %#v", overrides)
+	}
+	if overrides.VerificationCommand == nil || *overrides.VerificationCommand != "make verify" {
+		t.Fatalf("expected configured verification command in detached request, got %#v", overrides)
+	}
+}
+
+func TestTasksRunParallelDryRunDoesNotBootstrapDaemon(t *testing.T) {
+	isolateCLIConfigHome(t)
+	workspaceRoot, tasksDir := makeValidateTasksWorkspace(t, "demo")
+	writeRawTaskFileForCLI(t, tasksDir, "task_01.md", cliTaskMarkdown(
+		[]string{
+			"status: pending",
+			"title: Demo Task",
+			"type: backend",
+			"complexity: low",
+			"dependencies: []",
+		},
+		"# Task 1: Demo Task",
+	))
+	runParallelPlanGit(t, workspaceRoot, "init", "-q", "-b", "main")
+	runParallelPlanGit(t, workspaceRoot, "config", "user.email", "dry-run@example.com")
+	runParallelPlanGit(t, workspaceRoot, "config", "user.name", "Dry Run Test")
+	runParallelPlanGit(t, workspaceRoot, "add", ".productize")
+	runParallelPlanGit(t, workspaceRoot, "commit", "--no-gpg-sign", "-m", "tasks")
+	chdirCLITest(t, workspaceRoot)
+
+	bootstrapCalled := false
+	installTestCLIDaemonBootstrap(t, cliDaemonBootstrap{
+		resolveHomePaths: func() (productizeconfig.HomePaths, error) {
+			bootstrapCalled = true
+			return productizeconfig.HomePaths{}, errors.New("daemon bootstrap must not run")
+		},
+	})
+	defaults := allowBundledSkillsForExecutionTests()
+	defaults.isInteractive = func() bool { return false }
+	cmd := newRootCommandWithDefaults(newLazyRootDispatcher(), defaults)
+	stdout, stderr, err := executeCommandCapturingProcessIO(
+		t,
+		cmd,
+		nil,
+		"tasks",
+		"run",
+		"demo",
+		"--dry-run",
+		"--concurrent",
+		"2",
+		"--verify-command",
+		"make verify",
+	)
+	if err != nil {
+		t.Fatalf("execute parallel dry-run: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
+	}
+	if bootstrapCalled {
+		t.Fatal("parallel dry-run bootstrapped the daemon")
+	}
+	if !strings.Contains(stdout, "parallel task plan: demo") ||
+		!strings.Contains(stdout, "no changes were made") {
+		t.Fatalf("unexpected dry-run output: %q", stdout)
+	}
+	if status := runParallelPlanGit(t, workspaceRoot, "status", "--porcelain"); status != "" {
+		t.Fatalf("parallel dry-run changed repository: %q", status)
 	}
 }
 

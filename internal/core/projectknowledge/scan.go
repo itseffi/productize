@@ -208,12 +208,16 @@ func matchesBuiltinPrune(rel string, isDir bool) bool {
 	if rel == ".productize" || strings.HasPrefix(rel, ".productize/") {
 		return true
 	}
+	base := path.Base(rel)
+	switch base {
+	case ".git", ".hg", ".svn":
+		return true
+	}
 	if !isDir {
 		return false
 	}
-	base := path.Base(rel)
 	switch base {
-	case ".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "target",
+	case "node_modules", "vendor", "dist", "build", "target",
 		"generated", ".next", "out", "coverage", ".cache", ".turbo", ".venv", "venv", "__pycache__",
 		".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".nox", "bin", "obj":
 		return true

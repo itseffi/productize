@@ -11,11 +11,13 @@ import (
 )
 
 type WorkflowMemoryContext struct {
-	Directory               string `json:"directory,omitempty"`
-	WorkflowPath            string `json:"workflow_path,omitempty"`
-	TaskPath                string `json:"task_path,omitempty"`
-	WorkflowNeedsCompaction bool   `json:"workflow_needs_compaction,omitempty"`
-	TaskNeedsCompaction     bool   `json:"task_needs_compaction,omitempty"`
+	Directory               string   `json:"directory,omitempty"`
+	WorkflowPath            string   `json:"workflow_path,omitempty"`
+	TaskPath                string   `json:"task_path,omitempty"`
+	DependencyPaths         []string `json:"dependency_paths,omitempty"`
+	WorkflowNeedsCompaction bool     `json:"workflow_needs_compaction,omitempty"`
+	TaskNeedsCompaction     bool     `json:"task_needs_compaction,omitempty"`
+	TaskLocalOnly           bool     `json:"task_local_only,omitempty"`
 }
 
 func buildPRDTaskPrompt(task model.IssueEntry, autoCommit bool, memory *WorkflowMemoryContext) string {
@@ -132,11 +134,21 @@ func buildWorkflowMemorySection(memory *WorkflowMemoryContext) string {
 	fmt.Fprintf(&sb, "- Memory directory: `%s`\n", memory.Directory)
 	fmt.Fprintf(&sb, "- Shared workflow memory: `%s`\n", memory.WorkflowPath)
 	fmt.Fprintf(&sb, "- Current task memory: `%s`\n", memory.TaskPath)
+	for _, dependencyPath := range memory.DependencyPaths {
+		fmt.Fprintf(&sb, "- Completed dependency memory: `%s`\n", dependencyPath)
+	}
 	sb.WriteString("- Use installed `workflow-memory` before editing code and before finishing the task.\n")
-	sb.WriteString(
-		"- Read both memory files before implementation. " +
-			"Promote durable cross-task context only to shared workflow memory.\n",
-	)
+	if memory.TaskLocalOnly {
+		sb.WriteString("- This task runs in an isolated parallel worktree. Read shared memory, but do not modify it.\n")
+		sb.WriteString(
+			"- Record every new decision, learning, touched surface, and correction only in current task memory.\n",
+		)
+	} else {
+		sb.WriteString(
+			"- Read both memory files before implementation. " +
+				"Promote durable cross-task context only to shared workflow memory.\n",
+		)
+	}
 	sb.WriteString(
 		"- Keep task-local decisions, learnings, touched surfaces, and corrections in the current task memory file.\n",
 	)
@@ -220,7 +232,20 @@ func buildPRDSystemPromptAddendum(memory *WorkflowMemoryContext) string {
 		"- shared workflow memory: `" + memory.WorkflowPath + "`",
 		"- current task memory: `" + memory.TaskPath + "`",
 		"Update task memory when objectives, decisions, learnings, touched surfaces, or corrections change.",
-		"Promote only durable cross-task context into shared workflow memory.",
+	}
+	for _, dependencyPath := range memory.DependencyPaths {
+		lines = append(lines, "- completed dependency memory: `"+dependencyPath+"`")
+	}
+	if memory.TaskLocalOnly {
+		lines = append(
+			lines,
+			"This task runs in an isolated parallel worktree.",
+			"Read shared workflow memory but DO NOT modify it in this task.",
+			"Write all new memory only to the current task memory file; "+
+				"the coordinator will rebuild shared context after integration.",
+		)
+	} else {
+		lines = append(lines, "Promote only durable cross-task context into shared workflow memory.")
 	}
 	if memory.WorkflowNeedsCompaction || memory.TaskNeedsCompaction {
 		lines = append(lines, "Compact every flagged memory file before proceeding with implementation.")

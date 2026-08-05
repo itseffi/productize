@@ -32,8 +32,15 @@ Options specific to `productize tasks run`.
 
 | Field | Type | Description |
 | --- | --- | --- |
+| `concurrent` | int | Maximum dependency-ready tasks to execute concurrently; default `1`, must be positive |
 | `include_completed` | bool | Include tasks already marked as completed |
 | `task_runtime_rules` | `array<table>` | Type-scoped runtime overrides applied after `[defaults]` for `productize tasks run` |
+| `verify_command` | string | Optional shell command for integrated parallel-run verification |
+
+Task batch size is fixed at one. Parallel execution uses `verify_command` when
+Productize cannot discover a Make `verify` target, Node `verify`/`test` script,
+Go module, or Rust workspace. The command is executed directly after every
+merged wave and before finalization.
 
 #### `[[tasks.run.task_runtime_rules]]`
 
@@ -241,7 +248,9 @@ retry_backoff_multiplier = 1.5
 types = ["frontend", "backend", "docs", "test", "infra", "refactor", "chore", "bugfix"]
 
 [tasks.run]
+concurrent = 1
 include_completed = false
+verify_command = "make verify"
 
 [fix_reviews]
 concurrent = 2

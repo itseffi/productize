@@ -14,7 +14,7 @@ Every line in `events.jsonl` is one `events.Event` object:
 | `run_id`         | `string`            | Stable identifier for the workflow or exec run that emitted the event. |
 | `seq`            | `uint64`            | Monotonic sequence number within a run.                                |
 | `ts`             | `RFC3339 timestamp` | Event timestamp in UTC.                                                |
-| `kind`           | `string`            | One of the 51 public event kinds below.                                |
+| `kind`           | `string`            | One of the 52 public event kinds below.                                |
 | `payload`        | `object`            | Kind-specific payload from `pkg/productize/events/kinds`.                 |
 
 ## Run Events
@@ -349,6 +349,16 @@ Payload type: `kinds.TaskMemoryUpdatedPayload`
 - `path`
 - `mode`
 - `bytes_written`
+
+### `task.scheduler_updated`
+
+Payload type: `kinds.TaskSchedulerUpdatedPayload`
+
+Emitted after each durable parallel-task scheduler checkpoint. The payload
+contains the manifest path, scheduler status, concurrency, starting and
+integration Git state, dependency waves, per-task run/branch/worktree/commit
+state, enforced verification command results and logs, finalization state, and
+sorted next actions.
 
 ## Artifact Events
 

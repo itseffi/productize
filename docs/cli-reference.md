@@ -211,10 +211,13 @@ productize tasks run <slug> [flags]
 
 The CLI resolves workspace defaults locally, validates task metadata, auto-starts
 the daemon when needed, and starts the workflow through daemon transport.
+Concurrency defaults to one. `--detach` controls only whether the client follows
+the run; it does not change task scheduling or isolation.
 
 | Flag | Default | Description |
 | ---- | ------- | ----------- |
 | `--name` | | Workflow slug, defaults to positional slug |
+| `--concurrent` | `1` | Maximum dependency-ready tasks to execute concurrently; must be positive |
 | `--include-completed` | `false` | Re-run completed tasks |
 | `--skip-validation` | `false` | Skip task metadata preflight; use only when validation already ran elsewhere |
 | `--force` | `false` | Continue after task metadata validation fails in non-interactive mode |
@@ -223,6 +226,22 @@ the daemon when needed, and starts the workflow through daemon transport.
 | `--stream` | `false` | Force textual stream attach mode |
 | `--detach` | `false` | Start the run without attaching a client |
 | `--task-runtime` | | Per-task runtime override rule such as `type=...`, `id=...`, `ide=...`, `model=...` |
+| `--verify-command` | | Shell command used to verify integrated parallel task changes |
+
+Task batch size remains fixed at one. Parallel runs require a verification
+command unless Productize discovers a Make `verify` target, a Node `verify` or
+`test` script, a Go module, or a Rust workspace. Productize executes that command
+directly after every merged wave and once more before finalization, records its
+exit code and logs, and rejects verifier changes to the integration checkout.
+
+Parallel mode requires a clean Git-root checkout. Each ready task runs in a
+Productize-owned worktree, successful branches merge deterministically, and the
+starting branch advances only by safe fast-forward. Failed task worktrees are
+retained; verified successful tasks are finalized so a rerun skips them.
+Parallel task runs reject `--add-dir` because shared external directories are
+not isolated by the repository worktrees.
+`--dry-run --concurrent N` performs only local read-only planning and does not
+start the daemon, create a run, worktree, branch, or repository file.
 
 ## `productize reviews`
 

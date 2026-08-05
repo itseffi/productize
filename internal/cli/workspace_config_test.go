@@ -36,12 +36,15 @@ timeout = "5m"
 add_dirs = ["../shared", "../docs"]
 
 [tasks.run]
+concurrent = 4
 include_completed = true
+verify_command = "make verify"
 `)
 
 	state := newCommandState(commandKindTasksRun, core.ModePRDTasks)
 	cmd := newTestCommand(state)
 	cmd.Flags().Bool("include-completed", false, "include completed")
+	cmd.Flags().StringVar(&state.verificationCommand, "verify-command", "", "verify command")
 
 	chdirCLITest(t, startDir)
 
@@ -63,6 +66,12 @@ include_completed = true
 	}
 	if !state.includeCompleted {
 		t.Fatalf("expected includeCompleted=true")
+	}
+	if state.concurrent != 4 {
+		t.Fatalf("expected tasks.run.concurrent=4, got %d", state.concurrent)
+	}
+	if state.verificationCommand != "make verify" {
+		t.Fatalf("expected tasks.run.verify_command to apply, got %q", state.verificationCommand)
 	}
 	resolvedRoot := mustEvalSymlinksCLITest(t, root)
 	wantDirs := []string{
@@ -116,6 +125,37 @@ batch_size = 4
 	}
 	if state.batchSize != 2 {
 		t.Fatalf("expected explicit batch-size flag to win, got %d", state.batchSize)
+	}
+}
+
+func TestApplyWorkspaceDefaultsPreservesExplicitTaskConcurrency(t *testing.T) {
+	root := t.TempDir()
+	isolateCLIConfigHome(t)
+	writeCLIWorkspaceConfig(t, root, `
+[tasks.run]
+concurrent = 4
+verify_command = "make verify"
+`)
+
+	state := newCommandState(commandKindTasksRun, core.ModePRDTasks)
+	cmd := newTestCommand(state)
+	cmd.Flags().StringVar(&state.verificationCommand, "verify-command", "", "verify command")
+	chdirCLITest(t, root)
+
+	if err := cmd.Flags().Set("concurrent", "2"); err != nil {
+		t.Fatalf("set concurrent: %v", err)
+	}
+	if err := cmd.Flags().Set("verify-command", "go test ./..."); err != nil {
+		t.Fatalf("set verify-command: %v", err)
+	}
+	if err := state.applyWorkspaceDefaults(context.Background(), cmd); err != nil {
+		t.Fatalf("apply workspace defaults: %v", err)
+	}
+	if state.concurrent != 2 {
+		t.Fatalf("expected explicit --concurrent to win, got %d", state.concurrent)
+	}
+	if state.verificationCommand != "go test ./..." {
+		t.Fatalf("expected explicit --verify-command to win, got %q", state.verificationCommand)
 	}
 }
 

@@ -298,13 +298,29 @@ func TestClientReviewRequestsEncodeDaemonPathsAndBodies(t *testing.T) {
 							req.URL.EscapedPath(),
 						)
 					}
+					body, err := io.ReadAll(req.Body)
+					if err != nil {
+						t.Fatalf("read task run request body: %v", err)
+					}
+					var payload map[string]any
+					if err := json.Unmarshal(body, &payload); err != nil {
+						t.Fatalf("decode task run request body: %v", err)
+					}
+					runtimeOverrides, ok := payload["runtime_overrides"].(map[string]any)
+					if !ok || runtimeOverrides["concurrent"] != float64(3) {
+						t.Fatalf("runtime_overrides = %#v, want concurrent=3", payload["runtime_overrides"])
+					}
+					if runtimeOverrides["verification_command"] != "make verify" {
+						t.Fatalf("runtime_overrides = %#v, want verification_command", runtimeOverrides)
+					}
 					return jsonResponse(http.StatusCreated, `{"run":{"run_id":"task-run-1","mode":"task"}}`), nil
 				}),
 			},
 		}
 
 		run, err := client.StartTaskRun(context.Background(), " demo alpha/beta ", apicore.TaskRunRequest{
-			Workspace: "/tmp/workspace",
+			Workspace:        "/tmp/workspace",
+			RuntimeOverrides: json.RawMessage(`{"concurrent":3,"verification_command":"make verify"}`),
 		})
 		if err != nil {
 			t.Fatalf("StartTaskRun() error = %v", err)

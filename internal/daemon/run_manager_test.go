@@ -1736,10 +1736,15 @@ func TestRunManagerHelperOverridesAndUtilities(t *testing.T) {
 			t.Fatalf("applyRuntimeOverridesFromProject() error = %v", err)
 		}
 		applyTaskProjectConfig(cfg, workspacecfg.TaskRunConfig{
+			Concurrent:       intPtr(2),
 			IncludeCompleted: boolPtr(true),
 			OutputFormat:     stringPtr(string(model.OutputFormatRawJSON)),
 			TaskRuntimeRules: &rules,
+			VerifyCommand:    stringPtr("make verify"),
 		})
+		if cfg.Concurrent != 2 || cfg.VerificationCommand != "make verify" {
+			t.Fatalf("task run project config was not applied: %#v", cfg)
+		}
 		applyReviewProjectConfig(cfg, workspacecfg.FixReviewsConfig{
 			Concurrent:      intPtr(4),
 			BatchSize:       intPtr(2),
@@ -1776,6 +1781,7 @@ func TestRunManagerHelperOverridesAndUtilities(t *testing.T) {
 			RetryBackoffMultiplier:     floatPtr(3.0),
 			Concurrent:                 intPtr(6),
 			BatchSize:                  intPtr(7),
+			VerificationCommand:        stringPtr("go test ./..."),
 			Verbose:                    boolPtr(true),
 			Persist:                    boolPtr(true),
 			IncludeCompleted:           boolPtr(false),
@@ -1804,6 +1810,9 @@ func TestRunManagerHelperOverridesAndUtilities(t *testing.T) {
 		}
 		if cfg.Concurrent != 8 || cfg.BatchSize != 9 || !cfg.IncludeResolved {
 			t.Fatalf("review batching application failed: %#v", cfg)
+		}
+		if cfg.VerificationCommand != "go test ./..." {
+			t.Fatalf("runtime verification command = %q, want go test ./...", cfg.VerificationCommand)
 		}
 		if cfg.OutputFormat != model.OutputFormatText || cfg.Timeout != 4*time.Minute {
 			t.Fatalf("runtime output/timeout = %q / %v, want text / 4m", cfg.OutputFormat, cfg.Timeout)
@@ -2112,6 +2121,30 @@ func TestRunManagerHelperEdgeCases(t *testing.T) {
 	}
 	if err := stream.Close(); err != nil {
 		t.Fatalf("nil runStream Close() error = %v, want nil", err)
+	}
+}
+
+func TestSkipsPreRunWorkflowSyncForParallelParentAndChild(t *testing.T) {
+	t.Parallel()
+
+	if !skipsPreRunWorkflowSync(&model.RuntimeConfig{
+		Mode:       model.ExecutionModePRDTasks,
+		Concurrent: 2,
+	}) {
+		t.Fatal("parallel parent must skip pre-run workflow sync")
+	}
+	if !skipsPreRunWorkflowSync(&model.RuntimeConfig{
+		Mode:                model.ExecutionModePRDTasks,
+		Concurrent:          1,
+		TaskMemoryLocalOnly: true,
+	}) {
+		t.Fatal("isolated parallel child must skip pre-run workflow sync")
+	}
+	if skipsPreRunWorkflowSync(&model.RuntimeConfig{
+		Mode:       model.ExecutionModePRDTasks,
+		Concurrent: 1,
+	}) {
+		t.Fatal("sequential task run must retain pre-run workflow sync")
 	}
 }
 

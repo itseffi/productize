@@ -279,11 +279,13 @@ type IssueEntry struct {
 
 // WorkflowMemoryContext describes the current workflow memory documents.
 type WorkflowMemoryContext struct {
-	Directory               string `json:"directory,omitempty"`
-	WorkflowPath            string `json:"workflow_path,omitempty"`
-	TaskPath                string `json:"task_path,omitempty"`
-	WorkflowNeedsCompaction bool   `json:"workflow_needs_compaction,omitempty"`
-	TaskNeedsCompaction     bool   `json:"task_needs_compaction,omitempty"`
+	Directory               string   `json:"directory,omitempty"`
+	WorkflowPath            string   `json:"workflow_path,omitempty"`
+	TaskPath                string   `json:"task_path,omitempty"`
+	DependencyPaths         []string `json:"dependency_paths,omitempty"`
+	WorkflowNeedsCompaction bool     `json:"workflow_needs_compaction,omitempty"`
+	TaskNeedsCompaction     bool     `json:"task_needs_compaction,omitempty"`
+	TaskLocalOnly           bool     `json:"task_local_only,omitempty"`
 }
 
 // BatchParams mirrors the prompt build input snapshot exposed to prompt hooks.
@@ -520,6 +522,7 @@ type RuntimeConfig struct {
 	AutoCommit                 bool
 	Concurrent                 int
 	BatchSize                  int
+	VerificationCommand        string
 	IDE                        string
 	Model                      string
 	AddDirs                    []string
@@ -529,6 +532,8 @@ type RuntimeConfig struct {
 	AgentName                  string
 	ExplicitRuntime            ExplicitRuntimeFlags
 	TaskRuntimeRules           []TaskRuntimeRule
+	TaskIDs                    []string
+	TaskMemoryLocalOnly        bool
 	Mode                       ExecutionMode
 	OutputFormat               OutputFormat
 	Verbose                    bool

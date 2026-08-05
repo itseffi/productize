@@ -414,6 +414,7 @@ func TestTasksRunHelpShowsDaemonTaskFlagsOnly(t *testing.T) {
 
 	required := []string{
 		"--attach",
+		"--concurrent",
 		"--detach",
 		"--stream",
 		"--name",
@@ -423,6 +424,7 @@ func TestTasksRunHelpShowsDaemonTaskFlagsOnly(t *testing.T) {
 		"--force",
 		"Continue after task metadata validation fails in non-interactive mode",
 		"--task-runtime",
+		"--verify-command",
 	}
 	for _, snippet := range required {
 		if !strings.Contains(output, snippet) {
@@ -435,7 +437,6 @@ func TestTasksRunHelpShowsDaemonTaskFlagsOnly(t *testing.T) {
 		"--provider",
 		"--reviews-dir",
 		"--batch-size",
-		"--concurrent",
 		"--format",
 		"--grouped",
 		"--include-resolved",
@@ -1987,7 +1988,9 @@ func TestCommandStateDefaultsWithFallbacksPreservesExplicitFunctions(t *testing.
 
 func newTestCommand(state *commandState) *cobra.Command {
 	cmd := &cobra.Command{Use: "test"}
-	addCommonFlags(cmd, state, commonFlagOptions{includeConcurrent: state.kind == commandKindFixReviews})
+	addCommonFlags(cmd, state, commonFlagOptions{
+		includeConcurrent: state.kind == commandKindTasksRun || state.kind == commandKindFixReviews,
+	})
 	if state.kind == commandKindTasksRun || state.kind == commandKindFixReviews {
 		addWorkflowOutputFlags(cmd, state)
 	}
