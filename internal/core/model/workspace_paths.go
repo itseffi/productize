@@ -48,6 +48,14 @@ func ProjectDecisionsPathForWorkspace(workspaceRoot string) string {
 	return filepath.Join(ProjectBaseDirForWorkspace(workspaceRoot), ProjectDecisionsFileName)
 }
 
+func ProjectConstraintsPathForWorkspace(workspaceRoot string) string {
+	return filepath.Join(ProjectBaseDirForWorkspace(workspaceRoot), ProjectConstraintsName)
+}
+
+func ProjectManualPathForWorkspace(workspaceRoot string) string {
+	return filepath.Join(ProjectBaseDirForWorkspace(workspaceRoot), ProjectManualFileName)
+}
+
 func TasksBaseDirForWorkspace(workspaceRoot string) string {
 	return filepath.Join(ProductizeDir(workspaceRoot), WorkflowTasksDirName)
 }

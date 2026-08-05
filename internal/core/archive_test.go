@@ -18,6 +18,78 @@ import (
 	"github.com/itseffi/productize/internal/store/globaldb"
 )
 
+func TestArchiveTaskWorkflowPromotesMovedWorkflowKnowledge(t *testing.T) {
+	rootDir := archiveTestRoot(t)
+	workspaceRoot := filepath.Dir(filepath.Dir(rootDir))
+	workflowDir := filepath.Join(rootDir, "project-brain")
+	writeArchiveTaskFile(t, workflowDir, "task_001.md", "completed")
+	writeSyncWorkflowFile(t, workflowDir, filepath.Join("adrs", "adr-001.md"), strings.Join([]string{
+		"# ADR-001: Preserve archived project knowledge",
+		"",
+		"## Status",
+		"",
+		"Accepted",
+		"",
+		"## Date",
+		"",
+		"2026-08-05",
+		"",
+		"## Decision",
+		"",
+		"Archive refreshes knowledge after moving the workflow.",
+		"",
+		"## Consequences",
+		"",
+		"Archived decisions remain available to later workflows.",
+		"",
+	}, "\n"))
+	writeSyncWorkflowFile(t, workflowDir, filepath.Join("memory", "MEMORY.md"), strings.Join([]string{
+		"# Workflow Memory",
+		"",
+		"## Shared Decisions",
+		"",
+		"- Archived shared memory remains durable.",
+		"",
+		"## Handoffs",
+		"",
+		"- This operational handoff must not enter project knowledge.",
+		"",
+	}, "\n"))
+	mustSyncArchiveWorkflow(t, workflowDir)
+
+	result, err := Archive(context.Background(), ArchiveConfig{TasksDir: workflowDir})
+	if err != nil {
+		t.Fatalf("Archive(): %v", err)
+	}
+	if result.ProjectKnowledge == nil || result.ProjectKnowledge.Degraded {
+		t.Fatalf("expected healthy archive knowledge refresh, got %#v", result.ProjectKnowledge)
+	}
+	if len(result.ArchivedPaths) != 1 {
+		t.Fatalf("expected one archived workflow path, got %#v", result.ArchivedPaths)
+	}
+
+	decisions := mustReadFile(t, filepath.Join(workspaceRoot, ".productize", "project", "decisions.md"))
+	for _, want := range []string{
+		"Archive refreshes knowledge after moving the workflow.",
+		"Archived decisions remain available to later workflows.",
+		"Archived shared memory remains durable.",
+	} {
+		if !strings.Contains(decisions, want) {
+			t.Fatalf("expected decisions.md to contain %q after archive\n%s", want, decisions)
+		}
+	}
+	if strings.Contains(decisions, "operational handoff") {
+		t.Fatalf("expected archived handoffs to be excluded from project knowledge\n%s", decisions)
+	}
+	archivedSource, err := filepath.Rel(workspaceRoot, result.ArchivedPaths[0])
+	if err != nil {
+		t.Fatalf("resolve archived source path: %v", err)
+	}
+	if !strings.Contains(decisions, filepath.ToSlash(archivedSource)) {
+		t.Fatalf("expected decisions.md to reference archived source path\n%s", decisions)
+	}
+}
+
 func TestArchiveTaskWorkflowRequiresForceForPendingStateFromSyncedDBEvenWithStaleMeta(t *testing.T) {
 	rootDir := archiveTestRoot(t)
 	workflowDir := filepath.Join(rootDir, "beta")

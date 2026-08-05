@@ -53,6 +53,7 @@ func TestInitExistingWritesProjectKnowledgeForExplicitPath(t *testing.T) {
 		model.ProjectConventionsName,
 		model.ProjectArchitectureName,
 		model.ProjectDecisionsFileName,
+		model.ProjectConstraintsName,
 	} {
 		path := filepath.Join(model.ProjectBaseDirForWorkspace(root), name)
 		content, err := os.ReadFile(path)
@@ -85,8 +86,8 @@ func TestInitExistingEmitsJSONResult(t *testing.T) {
 	if result.ProjectDir != ".productize/project" {
 		t.Fatalf("ProjectDir = %q, want .productize/project", result.ProjectDir)
 	}
-	if len(result.Created) != 4 {
-		t.Fatalf("Created count = %d, want 4", len(result.Created))
+	if len(result.Created) != 5 {
+		t.Fatalf("Created count = %d, want 5", len(result.Created))
 	}
 }
 

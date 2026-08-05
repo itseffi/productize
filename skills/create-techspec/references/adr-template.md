@@ -1,3 +1,10 @@
+---
+kind: <architecture|product|scope|technical>
+status: <proposed|accepted|deprecated|superseded>
+date: YYYY-MM-DD
+supersedes: []
+---
+
 # ADR-XXX: [Title]
 
 ## Status
@@ -45,6 +52,10 @@ YYYY-MM-DD
 ### Risks
 
 - [List risks and mitigation strategies]
+
+## Constraints
+
+- [List hard constraints established by this decision, or "None"]
 
 ## Implementation Notes
 

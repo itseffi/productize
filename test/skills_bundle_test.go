@@ -348,6 +348,170 @@ func TestSharedReferenceFilesAreIdentical(t *testing.T) {
 	}
 }
 
+func TestLifecycleConsumersReadCanonicalProjectKnowledge(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	consumerPaths := []string{
+		"skills/create-prd/SKILL.md",
+		"skills/create-techspec/SKILL.md",
+		"skills/create-tasks/SKILL.md",
+		"skills/productize/SKILL.md",
+		"extensions/idea-forge/skills/idea-forge/SKILL.md",
+		"agents/productize-operator/AGENT.md",
+	}
+	canonicalPaths := []string{
+		".productize/project/context.md",
+		".productize/project/conventions.md",
+		".productize/project/architecture.md",
+		".productize/project/decisions.md",
+		".productize/project/constraints.md",
+	}
+
+	for _, relativePath := range consumerPaths {
+		relativePath := relativePath
+		t.Run(relativePath, func(t *testing.T) {
+			t.Parallel()
+
+			content, err := os.ReadFile(filepath.Join(root, relativePath))
+			if err != nil {
+				t.Fatalf("read %s: %v", relativePath, err)
+			}
+			for _, canonicalPath := range canonicalPaths {
+				if !strings.Contains(string(content), canonicalPath) {
+					t.Errorf("expected %s to name canonical project knowledge file %s", relativePath, canonicalPath)
+				}
+			}
+			if !strings.Contains(string(content), ".productize/project/manual.md") {
+				t.Errorf("expected %s to read optional human-authored project knowledge", relativePath)
+			}
+		})
+	}
+}
+
+func TestProjectKnowledgeDocumentationUsesCanonicalContract(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	docPaths := []string{
+		"README.md",
+		"docs/workflow.md",
+		"docs/cli-reference.md",
+		"skills/productize-runtime/SKILL.md",
+		"skills/productize-runtime/references/workflow-guide.md",
+		"skills/productize-runtime/references/cli-reference.md",
+		"skills/productize-runtime/references/skills-reference.md",
+	}
+	canonicalNames := []string{
+		"context.md",
+		"conventions.md",
+		"architecture.md",
+		"decisions.md",
+		"constraints.md",
+		"manual.md",
+	}
+
+	for _, relativePath := range docPaths {
+		relativePath := relativePath
+		t.Run(relativePath, func(t *testing.T) {
+			t.Parallel()
+
+			content, err := os.ReadFile(filepath.Join(root, relativePath))
+			if err != nil {
+				t.Fatalf("read %s: %v", relativePath, err)
+			}
+			text := string(content)
+			for _, canonicalName := range canonicalNames {
+				if !strings.Contains(text, canonicalName) {
+					t.Errorf("expected %s to document canonical project knowledge file %s", relativePath, canonicalName)
+				}
+			}
+			for _, forbidden := range []string{"inventory.md", "~/.productize/global.db"} {
+				if strings.Contains(text, forbidden) {
+					t.Errorf("expected %s to omit stale project knowledge reference %q", relativePath, forbidden)
+				}
+			}
+		})
+	}
+}
+
+func TestProjectKnowledgeCLIReferencesDocumentRefreshResult(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	paths := []string{
+		"README.md",
+		"docs/cli-reference.md",
+		"skills/productize-runtime/SKILL.md",
+		"skills/productize-runtime/references/cli-reference.md",
+	}
+	requiredFields := []string{
+		"project_knowledge",
+		"updated",
+		"unchanged",
+		"skipped",
+		"warnings",
+		"source_checksum",
+		"degraded",
+	}
+
+	for _, relativePath := range paths {
+		relativePath := relativePath
+		t.Run(relativePath, func(t *testing.T) {
+			t.Parallel()
+
+			content, err := os.ReadFile(filepath.Join(root, relativePath))
+			if err != nil {
+				t.Fatalf("read %s: %v", relativePath, err)
+			}
+			for _, requiredField := range requiredFields {
+				if !strings.Contains(string(content), requiredField) {
+					t.Errorf("expected %s to document project knowledge result field %s", relativePath, requiredField)
+				}
+			}
+		})
+	}
+}
+
+func TestADRTemplatesIncludePromotionMetadataAndLegacySections(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	templatePaths := []string{
+		"skills/create-prd/references/adr-template.md",
+		"skills/create-techspec/references/adr-template.md",
+		"extensions/idea-forge/skills/idea-forge/references/adr-template.md",
+	}
+	requiredSnippets := []string{
+		"kind: <architecture|product|scope|technical>",
+		"status: <proposed|accepted|deprecated|superseded>",
+		"date: YYYY-MM-DD",
+		"supersedes: []",
+		"## Status",
+		"## Date",
+		"## Decision",
+		"## Consequences",
+		"## Constraints",
+	}
+
+	for _, relativePath := range templatePaths {
+		relativePath := relativePath
+		t.Run(relativePath, func(t *testing.T) {
+			t.Parallel()
+
+			content, err := os.ReadFile(filepath.Join(root, relativePath))
+			if err != nil {
+				t.Fatalf("read %s: %v", relativePath, err)
+			}
+			for _, requiredSnippet := range requiredSnippets {
+				if !strings.Contains(string(content), requiredSnippet) {
+					t.Errorf("expected %s to include %q", relativePath, requiredSnippet)
+				}
+			}
+		})
+	}
+}
+
 func snapshotTree(t *testing.T, root string) map[string]string {
 	t.Helper()
 

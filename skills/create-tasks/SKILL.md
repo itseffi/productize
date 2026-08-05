@@ -21,7 +21,13 @@ Decompose requirements into detailed, actionable task files with codebase-inform
    - Otherwise use the built-in defaults: `frontend`, `backend`, `docs`, `test`, `infra`, `refactor`, `chore`, `bugfix`.
 
 2. Load context.
-   - If `.productize/project/context.md`, `.productize/project/conventions.md`, or `.productize/project/decisions.md` exists, read those files first as durable existing-project context.
+   - Read every existing canonical project knowledge document first:
+     - `.productize/project/context.md`
+     - `.productize/project/conventions.md`
+     - `.productize/project/architecture.md`
+     - `.productize/project/decisions.md`
+     - `.productize/project/constraints.md`
+   - Read `.productize/project/manual.md` when present for human-authored additions that are intentionally kept outside the generated read models.
    - Read `_prd.md` and `_techspec.md` from `.productize/tasks/<name>/`.
    - Read existing ADRs from `.productize/tasks/<name>/adrs/` to understand the decision context behind requirements and design choices.
    - If `_techspec.md` is missing:

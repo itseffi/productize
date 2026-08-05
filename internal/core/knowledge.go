@@ -19,6 +19,42 @@ func PromoteProjectKnowledge(ctx context.Context, workspaceRoot string) (*model.
 	return adoptExistingProject(ctx, model.ProjectAdoptionConfig{WorkspaceRoot: workspaceRoot})
 }
 
+// RefreshProjectKnowledge regenerates the canonical project knowledge read
+// models and reports which documents changed, remained identical, or could not
+// be overwritten safely.
+func RefreshProjectKnowledge(
+	ctx context.Context,
+	workspaceRoot string,
+) (*model.ProjectKnowledgeRefreshResult, error) {
+	promoted, err := PromoteProjectKnowledge(ctx, workspaceRoot)
+	result := emptyProjectKnowledgeRefreshResult()
+	if promoted == nil {
+		result.Degraded = err != nil
+		return result, err
+	}
+	updated := append([]string{}, promoted.Created...)
+	updated = append(updated, promoted.Updated...)
+	sort.Strings(updated)
+	result = &model.ProjectKnowledgeRefreshResult{
+		Updated:        updated,
+		Unchanged:      append([]string{}, promoted.Unchanged...),
+		Skipped:        append([]string{}, promoted.Skipped...),
+		Warnings:       append([]string{}, promoted.Warnings...),
+		SourceChecksum: promoted.SourceChecksum,
+		Degraded:       promoted.Degraded || err != nil,
+	}
+	return result, err
+}
+
+func emptyProjectKnowledgeRefreshResult() *model.ProjectKnowledgeRefreshResult {
+	return &model.ProjectKnowledgeRefreshResult{
+		Updated:   []string{},
+		Unchanged: []string{},
+		Skipped:   []string{},
+		Warnings:  []string{},
+	}
+}
+
 // refreshProjectKnowledgeAfterArchive folds a freshly archived workflow's
 // accepted ADRs and memory into project knowledge.
 //
@@ -34,21 +70,23 @@ func refreshProjectKnowledgeAfterArchive(
 		return
 	}
 
-	promoted, err := PromoteProjectKnowledge(ctx, workspaceRoot)
+	refreshed, err := RefreshProjectKnowledge(ctx, workspaceRoot)
 	if err != nil {
-		result.ProjectKnowledgeWarnings = append(
-			result.ProjectKnowledgeWarnings,
-			fmt.Sprintf("project knowledge refresh failed: %v", err),
-		)
+		warning := fmt.Sprintf("project knowledge refresh failed: %v", err)
+		if refreshed == nil {
+			refreshed = emptyProjectKnowledgeRefreshResult()
+		}
+		refreshed.Degraded = true
+		refreshed.Warnings = append(refreshed.Warnings, warning)
+		result.ProjectKnowledge = refreshed
+		result.ProjectKnowledgeWarnings = append(result.ProjectKnowledgeWarnings, warning)
 		return
 	}
-	if promoted == nil {
+	if refreshed == nil {
 		return
 	}
 
-	updated := append([]string(nil), promoted.Created...)
-	updated = append(updated, promoted.Updated...)
-	sort.Strings(updated)
-	result.ProjectKnowledgeUpdated = updated
-	result.ProjectKnowledgeWarnings = append(result.ProjectKnowledgeWarnings, promoted.Warnings...)
+	result.ProjectKnowledge = refreshed
+	result.ProjectKnowledgeUpdated = append([]string(nil), refreshed.Updated...)
+	result.ProjectKnowledgeWarnings = append(result.ProjectKnowledgeWarnings, refreshed.Warnings...)
 }

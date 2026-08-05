@@ -69,7 +69,7 @@ For an existing repo, generate durable project knowledge before asking an agent 
 productize init existing
 ```
 
-This writes `.productize/project/` docs for context, conventions, architecture, and promoted decisions. The command is deterministic and does not call a model.
+This refreshes five generated read models under `.productize/project/`: `context.md`, `conventions.md`, `architecture.md`, `decisions.md`, and `constraints.md`. The command is deterministic and does not call a model. Put human-authored project guidance in `.productize/project/manual.md`; refreshes never own that file.
 
 ### 4. Run the lifecycle
 
@@ -145,6 +145,27 @@ steps, and recommends the exact next command before mutating files or running ag
 
 See [docs/reusable-agents.md](docs/reusable-agents.md).
 
+### Project knowledge lifecycle
+
+The five canonical documents under `.productize/project/` are generated, portable
+read models. Productize owns files carrying its `productize:project-knowledge`
+marker and leaves unmarked files untouched. Keep deliberate human-authored
+additions in `manual.md` so refreshes never compete with edits.
+
+- `productize init existing` creates or explicitly refreshes project knowledge.
+- A successful `productize sync` reconciles workflow artifacts into
+  `~/.productize/db/global.db` and refreshes project knowledge from relevant
+  repository facts, ADRs, and durable shared workflow memory.
+- `productize archive` moves an eligible workflow first, then refreshes knowledge
+  from both active and archived workflows so accepted, deprecated, or superseded
+  decisions survive archival.
+
+Knowledge refresh is a derived-read-model step. A sync or archive can complete
+while the refresh result is marked `degraded`; text output prints every skipped
+file and warning, and JSON exposes the optional `project_knowledge` object with
+`updated`, `unchanged`, `skipped`, `warnings`, `source_checksum`, and `degraded`.
+Run `productize sync` again after resolving the warning to repair stale knowledge.
+
 ### ACP runtimes (execution backends)
 
 `setup` installs *skills* into 40+ editors, but **execution** (`tasks run`, `reviews fix`, `exec`) goes through an ACP-capable runtime. Productize speaks the Agent Client Protocol to whichever you choose:
@@ -194,8 +215,8 @@ productize runs watch <run-id>     # stream a running job
 | `productize workspaces ...` | Manage daemon workspace registrations. |
 | `productize daemon start \| status \| stop` | Manage the background daemon. |
 | `productize migrate` | Convert legacy workflow artifacts to frontmatter. |
-| `productize sync` | Reconcile workflow artifacts into the global DB. |
-| `productize archive` | Move completed workflows to `_archived/`. |
+| `productize sync` | Reconcile workflow artifacts into the global DB and refresh project knowledge. |
+| `productize archive` | Move completed workflows to `_archived/` and refresh project knowledge. |
 | `productize upgrade` | Update the CLI to the latest release. |
 
 Run `productize <command> --help` for full flags, or see the [CLI reference](docs/cli-reference.md).
@@ -250,8 +271,9 @@ See [docs/configuration.md](docs/configuration.md) for every key.
 │   ├── context.md            ├── db/global.db
 │   ├── conventions.md        ├── catalog/skills.json
 │   ├── architecture.md       ├── runs/
-│   └── decisions.md          ├── logs/
-│                             └── agents/
+│   ├── decisions.md          ├── logs/
+│   ├── constraints.md        └── agents/
+│   └── manual.md (optional)
 ├── tasks/<slug>/
 │   ├── _prd.md
 │   ├── _techspec.md

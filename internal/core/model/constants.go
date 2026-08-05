@@ -30,6 +30,8 @@ const (
 	ProjectConventionsName   = "conventions.md"
 	ProjectArchitectureName  = "architecture.md"
 	ProjectDecisionsFileName = "decisions.md"
+	ProjectConstraintsName   = "constraints.md"
+	ProjectManualFileName    = "manual.md"
 	ModeCodeReview           = "pr-review"
 	ModePRDTasks             = "prd-tasks"
 	ModeExec                 = "exec"

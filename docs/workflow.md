@@ -29,14 +29,25 @@ This scans repository facts without invoking an AI model and writes:
 ├── context.md
 ├── conventions.md
 ├── architecture.md
-└── decisions.md
+├── decisions.md
+├── constraints.md
+└── manual.md          # optional, human-authored additions
 ```
 
-Future PRD, TechSpec, task-generation, and task-execution prompts read these
-files when present. Re-run `productize init existing` when project structure,
-commands, conventions, or Productize workflow memory changes. Use `--dry-run`
-to preview and `--force` only when replacing hand-written project docs is
-intentional.
+The first five files are canonical generated read models. Productize rewrites
+only files carrying its `productize:project-knowledge` marker; put durable
+human-authored additions in `manual.md`. Idea, PRD, TechSpec, task-generation,
+and task-execution workflows read all five canonical files when present, plus
+`manual.md` when present. PRD and idea authoring use technical knowledge only
+to understand feasibility and constraints, not to leak implementation details
+into business artifacts.
+
+`productize init existing` explicitly refreshes these read models. A successful
+`productize sync` also refreshes them after cataloging on-disk workflow artifacts,
+and `productize archive` refreshes them after moving the workflow so durable ADRs
+and shared memory survive archival. Use `--dry-run` to preview adoption output;
+use `--force` only to migrate intentionally replaceable legacy files into
+Productize ownership.
 
 ---
 
@@ -132,7 +143,19 @@ productize archive
 
 Completed workflows move to `.productize/tasks/_archived/<timestamp>-<id>-<slug>`, keeping your active task list clean. Use `productize sync` first if you want the global DB reconciled with on-disk artifacts.
 
-Archiving also refreshes project knowledge under `.productize/project/`, folding every accepted ADR and workflow memory file — active and archived — into `decisions.md`, `architecture.md`, `context.md`, and `conventions.md`. Later workflows read those documents as durable context, so decisions made in one PRD carry forward into the next. Only documents carrying the `productize:project-knowledge` marker are rewritten; anything you hand-author is left alone and reported as a warning.
+Archiving also refreshes project knowledge under `.productize/project/`, folding
+durable ADR content and shared workflow memory from active and archived workflows
+into `context.md`, `conventions.md`, `architecture.md`, `decisions.md`, and
+`constraints.md`. Accepted, deprecated, and superseded ADRs remain visible;
+proposed ADRs are not promoted. Later workflows read those documents as durable
+context, so decisions made in one PRD carry forward into the next.
+
+Project knowledge is a derived read model, so archive or sync can complete even
+when its refresh is degraded. Text output reports the degraded status, every
+protected/skipped file, and every warning. JSON returns the optional
+`project_knowledge` result with `updated`, `unchanged`, `skipped`, `warnings`,
+`source_checksum`, and `degraded`. Resolve the warning and run `productize sync`
+again to retry and repair stale knowledge; refresh failures are never silent.
 
 ---
 

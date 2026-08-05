@@ -6,9 +6,85 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/itseffi/productize/internal/core/model"
 )
+
+func TestRefreshProjectKnowledgeReportsDeterministicWrites(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeTestFile(t, root, ".productize/tasks/feature/adrs/adr-001.md", acceptedADR("Use durable project context"))
+
+	first, err := RefreshProjectKnowledge(context.Background(), root)
+	if err != nil {
+		t.Fatalf("RefreshProjectKnowledge(first): %v", err)
+	}
+	if first.Degraded {
+		t.Fatalf("expected healthy refresh, got %#v", first)
+	}
+	if first.SourceChecksum == "" {
+		t.Fatal("expected a source checksum")
+	}
+	if got, want := len(first.Updated), 5; got != want {
+		t.Fatalf("first updated count = %d, want %d: %#v", got, want, first.Updated)
+	}
+
+	decisionsPath := model.ProjectDecisionsPathForWorkspace(root)
+	stableTime := time.Date(2026, 8, 5, 10, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(decisionsPath, stableTime, stableTime); err != nil {
+		t.Fatalf("Chtimes(decisions.md): %v", err)
+	}
+
+	second, err := RefreshProjectKnowledge(context.Background(), root)
+	if err != nil {
+		t.Fatalf("RefreshProjectKnowledge(second): %v", err)
+	}
+	if second.Degraded {
+		t.Fatalf("expected healthy idempotent refresh, got %#v", second)
+	}
+	if len(second.Updated) != 0 {
+		t.Fatalf("expected no rewrites, got %#v", second.Updated)
+	}
+	if got, want := len(second.Unchanged), 5; got != want {
+		t.Fatalf("unchanged count = %d, want %d: %#v", got, want, second.Unchanged)
+	}
+	if second.SourceChecksum != first.SourceChecksum {
+		t.Fatalf("checksum changed without input changes: %q != %q", second.SourceChecksum, first.SourceChecksum)
+	}
+	info, err := os.Stat(decisionsPath)
+	if err != nil {
+		t.Fatalf("stat decisions.md: %v", err)
+	}
+	if !info.ModTime().Equal(stableTime) {
+		t.Fatalf("decisions.md was needlessly rewritten: modtime=%s want=%s", info.ModTime(), stableTime)
+	}
+}
+
+func TestRefreshProjectKnowledgeReportsProtectedFilesAsDegraded(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeTestFile(t, root, ".productize/project/constraints.md", "# Hand-authored constraints\n")
+
+	result, err := RefreshProjectKnowledge(context.Background(), root)
+	if err != nil {
+		t.Fatalf("RefreshProjectKnowledge: %v", err)
+	}
+	if !result.Degraded {
+		t.Fatalf("expected protected generated path to degrade refresh, got %#v", result)
+	}
+	if !containsString(result.Skipped, ".productize/project/constraints.md") {
+		t.Fatalf("expected constraints.md to be reported as skipped: %#v", result.Skipped)
+	}
+	if len(result.Warnings) == 0 || !strings.Contains(result.Warnings[0], "not marked as Productize-generated") {
+		t.Fatalf("expected an actionable protected-file warning: %#v", result.Warnings)
+	}
+	if got := readTestFile(t, root, ".productize/project/constraints.md"); got != "# Hand-authored constraints\n" {
+		t.Fatalf("protected file was overwritten: %q", got)
+	}
+}
 
 func TestRefreshProjectKnowledgeAfterArchivePromotesAcceptedADRs(t *testing.T) {
 	t.Parallel()
@@ -29,6 +105,9 @@ func TestRefreshProjectKnowledgeAfterArchivePromotesAcceptedADRs(t *testing.T) {
 	}
 	if !containsSuffix(result.ProjectKnowledgeUpdated, "decisions.md") {
 		t.Fatalf("expected decisions.md in %v", result.ProjectKnowledgeUpdated)
+	}
+	if result.ProjectKnowledge == nil || result.ProjectKnowledge.Degraded {
+		t.Fatalf("expected healthy nested refresh result, got %#v", result.ProjectKnowledge)
 	}
 }
 
@@ -88,6 +167,9 @@ func TestRefreshProjectKnowledgeAfterArchiveRecordsWarningWhenRefreshFails(t *te
 	}
 	if len(result.ProjectKnowledgeUpdated) != 0 {
 		t.Fatalf("expected no updated docs on failure, got %v", result.ProjectKnowledgeUpdated)
+	}
+	if result.ProjectKnowledge == nil || !result.ProjectKnowledge.Degraded {
+		t.Fatalf("expected degraded nested refresh result, got %#v", result.ProjectKnowledge)
 	}
 }
 

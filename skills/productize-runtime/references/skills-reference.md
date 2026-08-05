@@ -3,6 +3,12 @@
 Detailed catalog of bundled Productize workflow skills plus the bundled Productize
 skill layer.
 
+Lifecycle authoring skills read `.productize/project/context.md`,
+`conventions.md`, `architecture.md`, `decisions.md`, and `constraints.md` when
+present, plus the optional human-authored `manual.md`. Idea and PRD skills use
+technical knowledge only to assess feasibility and constraints; they do not copy
+implementation detail into product artifacts.
+
 ---
 
 ## idea-forge

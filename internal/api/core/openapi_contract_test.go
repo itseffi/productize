@@ -185,6 +185,39 @@ func TestOpenAPIContractKeepsWorkspaceContextAndProblemSemantics(t *testing.T) {
 		t.Fatal("WorkflowArchiveRequest must expose force")
 	}
 
+	projectKnowledgeSchema := getSchema(t, spec, "ProjectKnowledgeRefreshResult")
+	projectKnowledgeProperties := getMap(t, projectKnowledgeSchema, "properties")
+	for _, field := range []string{
+		"updated",
+		"unchanged",
+		"skipped",
+		"warnings",
+		"source_checksum",
+		"degraded",
+	} {
+		if _, ok := projectKnowledgeProperties[field]; !ok {
+			t.Fatalf("ProjectKnowledgeRefreshResult must expose %s", field)
+		}
+		if !schemaRequires(projectKnowledgeSchema, field) {
+			t.Fatalf("ProjectKnowledgeRefreshResult must require %s", field)
+		}
+	}
+	for _, schemaName := range []string{"ArchiveResult", "SyncResult"} {
+		lifecycleSchema := getSchema(t, spec, schemaName)
+		lifecycleProperties := getMap(t, lifecycleSchema, "properties")
+		projectKnowledge, ok := lifecycleProperties["project_knowledge"].(map[string]any)
+		if !ok {
+			t.Fatalf(
+				"%s.project_knowledge = %T, want schema object",
+				schemaName,
+				lifecycleProperties["project_knowledge"],
+			)
+		}
+		if got := projectKnowledge["$ref"]; got != "#/components/schemas/ProjectKnowledgeRefreshResult" {
+			t.Fatalf("%s.project_knowledge ref = %v, want project knowledge schema", schemaName, got)
+		}
+	}
+
 	runSnapshot := getSchema(t, spec, "RunSnapshotPayload")
 	if !schemaRequires(runSnapshot, "run") {
 		t.Fatal("RunSnapshotPayload must require run")

@@ -148,11 +148,13 @@ Use the smallest entry point that owns the cadence:
    decision mode.
    - If the user asks `/productize build <request>`, use the operator build
      route. Read `.productize/project/context.md`, `.productize/project/conventions.md`,
-     and `.productize/project/decisions.md` when present. Inspect
+     `.productize/project/architecture.md`, `.productize/project/decisions.md`, and
+     `.productize/project/constraints.md` when present. Read
+     `.productize/project/manual.md` when present for human-authored additions. Inspect
      `.productize/tasks/` for existing PRD, TechSpec, task, and review artifacts.
      Return the required route-plan contract below and ask whether to approve or
      edit the route before mutating files or running agents.
-   - If the user asks to adopt, onboard, or initialize Productize for an existing repository, route to `/productize adopt`: run `productize init existing`, read `.productize/project/context.md`, `.productize/project/conventions.md`, and `.productize/project/decisions.md`, then recommend the next workflow route.
+   - If the user asks to adopt, onboard, or initialize Productize for an existing repository, route to `/productize adopt`: run `productize init existing`, read `.productize/project/context.md`, `.productize/project/conventions.md`, `.productize/project/architecture.md`, `.productize/project/decisions.md`, and `.productize/project/constraints.md`, plus `.productize/project/manual.md` when present, then recommend the next workflow route.
 2. Route to the narrowest Productize skill that can produce the artifact or build
    step. If the request spans stages, sequence the skills and explain the order.
 3. Use existing context first: attached docs, repo files, meeting notes, research,

@@ -341,6 +341,7 @@ func (s *archiveCommandState) archiveViaDaemon(
 				result.Archived++
 				result.ArchivedPaths = append(result.ArchivedPaths, slug)
 			}
+			mergeProjectKnowledgeRefreshResult(&result.ProjectKnowledge, archiveResult.ProjectKnowledge)
 			continue
 		}
 
@@ -356,7 +357,58 @@ func (s *archiveCommandState) archiveViaDaemon(
 
 	sort.Strings(result.ArchivedPaths)
 	sort.Strings(result.SkippedPaths)
+	normalizeProjectKnowledgeRefreshResult(result.ProjectKnowledge)
 	return result, nil
+}
+
+func mergeProjectKnowledgeRefreshResult(
+	result **model.ProjectKnowledgeRefreshResult,
+	incoming *apicore.ProjectKnowledgeRefreshResult,
+) {
+	if incoming == nil {
+		return
+	}
+	if *result == nil {
+		*result = &model.ProjectKnowledgeRefreshResult{}
+	}
+
+	merged := *result
+	merged.Updated = append(merged.Updated, incoming.Updated...)
+	merged.Unchanged = append(merged.Unchanged, incoming.Unchanged...)
+	merged.Skipped = append(merged.Skipped, incoming.Skipped...)
+	merged.Warnings = append(merged.Warnings, incoming.Warnings...)
+	if strings.TrimSpace(incoming.SourceChecksum) != "" {
+		merged.SourceChecksum = incoming.SourceChecksum
+	}
+	merged.Degraded = merged.Degraded || incoming.Degraded
+}
+
+func normalizeProjectKnowledgeRefreshResult(result *model.ProjectKnowledgeRefreshResult) {
+	if result == nil {
+		return
+	}
+	result.Updated = sortedUniqueProjectKnowledgeValues(result.Updated)
+	result.Unchanged = sortedUniqueProjectKnowledgeValues(result.Unchanged)
+	result.Skipped = sortedUniqueProjectKnowledgeValues(result.Skipped)
+	result.Warnings = sortedUniqueProjectKnowledgeValues(result.Warnings)
+}
+
+func sortedUniqueProjectKnowledgeValues(values []string) []string {
+	if len(values) == 0 {
+		return []string{}
+	}
+
+	seen := make(map[string]struct{}, len(values))
+	unique := make([]string, 0, len(values))
+	for _, value := range values {
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		unique = append(unique, value)
+	}
+	sort.Strings(unique)
+	return unique
 }
 
 func (s *archiveCommandState) archiveWorkflowSlugs() ([]string, error) {
@@ -457,6 +509,19 @@ func writeSyncOutput(cmd *cobra.Command, format string, result apicore.SyncResul
 			return withExitCode(2, fmt.Errorf("write sync warning: %w", err))
 		}
 	}
+	if result.ProjectKnowledge != nil {
+		if err := writeProjectKnowledgeOutput(
+			cmd,
+			result.ProjectKnowledge.Updated,
+			result.ProjectKnowledge.Unchanged,
+			result.ProjectKnowledge.Skipped,
+			result.ProjectKnowledge.Warnings,
+			result.ProjectKnowledge.SourceChecksum,
+			result.ProjectKnowledge.Degraded,
+		); err != nil {
+			return withExitCode(2, fmt.Errorf("write sync project knowledge output: %w", err))
+		}
+	}
 	return nil
 }
 
@@ -497,6 +562,67 @@ func writeArchiveOutput(cmd *cobra.Command, format string, result *core.ArchiveR
 			result.SkippedReasons[slug],
 		); err != nil {
 			return withExitCode(2, fmt.Errorf("write archive skip: %w", err))
+		}
+	}
+	if result.ProjectKnowledge != nil {
+		if err := writeProjectKnowledgeOutput(
+			cmd,
+			result.ProjectKnowledge.Updated,
+			result.ProjectKnowledge.Unchanged,
+			result.ProjectKnowledge.Skipped,
+			result.ProjectKnowledge.Warnings,
+			result.ProjectKnowledge.SourceChecksum,
+			result.ProjectKnowledge.Degraded,
+		); err != nil {
+			return withExitCode(2, fmt.Errorf("write archive project knowledge output: %w", err))
+		}
+	}
+	return nil
+}
+
+func writeProjectKnowledgeOutput(
+	cmd *cobra.Command,
+	updated []string,
+	unchanged []string,
+	skipped []string,
+	warnings []string,
+	sourceChecksum string,
+	degraded bool,
+) error {
+	status := "current"
+	if degraded {
+		status = "degraded"
+	}
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Project knowledge status: %s\n", status); err != nil {
+		return fmt.Errorf("write status: %w", err)
+	}
+	if sourceChecksum != "" {
+		if _, err := fmt.Fprintf(
+			cmd.OutOrStdout(),
+			"Project knowledge source checksum: %s\n",
+			sourceChecksum,
+		); err != nil {
+			return fmt.Errorf("write source checksum: %w", err)
+		}
+	}
+	for _, value := range updated {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Project knowledge updated: %s\n", value); err != nil {
+			return fmt.Errorf("write updated path: %w", err)
+		}
+	}
+	for _, value := range unchanged {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Project knowledge unchanged: %s\n", value); err != nil {
+			return fmt.Errorf("write unchanged path: %w", err)
+		}
+	}
+	for _, value := range skipped {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Project knowledge skipped: %s\n", value); err != nil {
+			return fmt.Errorf("write skipped path: %w", err)
+		}
+	}
+	for _, warning := range warnings {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Project knowledge warning: %s\n", warning); err != nil {
+			return fmt.Errorf("write warning: %w", err)
 		}
 	}
 	return nil

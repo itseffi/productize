@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/itseffi/productize/internal/api/contract"
 	apicore "github.com/itseffi/productize/internal/api/core"
 	corepkg "github.com/itseffi/productize/internal/core"
+	"github.com/itseffi/productize/internal/core/model"
 	"github.com/itseffi/productize/internal/store/globaldb"
 )
 
@@ -409,6 +411,14 @@ func TestTransportSyncResult_ShouldMapStructuredFields(t *testing.T) {
 			SyncedPaths:            []string{"a", "b"},
 			PrunedWorkflows:        []string{"stale"},
 			Warnings:               []string{"warn"},
+			ProjectKnowledge: &model.ProjectKnowledgeRefreshResult{
+				Updated:        []string{"decisions.md"},
+				Unchanged:      []string{"context.md"},
+				Skipped:        []string{"architecture.md"},
+				Warnings:       []string{"protected architecture.md"},
+				SourceChecksum: "checksum-sync",
+				Degraded:       true,
+			},
 		})
 
 		if result.WorkspaceID != "ws-123" || result.WorkflowSlug != "demo" {
@@ -421,6 +431,53 @@ func TestTransportSyncResult_ShouldMapStructuredFields(t *testing.T) {
 		if len(result.SyncedPaths) != 2 || len(result.PrunedWorkflows) != 1 ||
 			result.PrunedWorkflows[0] != "stale" || len(result.Warnings) != 1 {
 			t.Fatalf("unexpected sync slices: %#v", result)
+		}
+		if result.ProjectKnowledge == nil || !result.ProjectKnowledge.Degraded ||
+			result.ProjectKnowledge.SourceChecksum != "checksum-sync" ||
+			len(result.ProjectKnowledge.Updated) != 1 || len(result.ProjectKnowledge.Unchanged) != 1 ||
+			len(result.ProjectKnowledge.Skipped) != 1 || len(result.ProjectKnowledge.Warnings) != 1 {
+			t.Fatalf("unexpected sync project knowledge: %#v", result.ProjectKnowledge)
+		}
+	})
+
+	t.Run("Should preserve archive project knowledge", func(t *testing.T) {
+		t.Parallel()
+
+		result := transportArchiveResult(&corepkg.ArchiveResult{
+			Archived: 1,
+			ProjectKnowledge: &model.ProjectKnowledgeRefreshResult{
+				Updated:        []string{"decisions.md"},
+				Unchanged:      []string{"context.md"},
+				Skipped:        []string{"architecture.md"},
+				Warnings:       []string{"protected architecture.md"},
+				SourceChecksum: "checksum-archive",
+				Degraded:       true,
+			},
+		})
+
+		if !result.Archived || result.ProjectKnowledge == nil || !result.ProjectKnowledge.Degraded ||
+			result.ProjectKnowledge.SourceChecksum != "checksum-archive" ||
+			len(result.ProjectKnowledge.Updated) != 1 || len(result.ProjectKnowledge.Unchanged) != 1 ||
+			len(result.ProjectKnowledge.Skipped) != 1 || len(result.ProjectKnowledge.Warnings) != 1 {
+			t.Fatalf("unexpected archive result: %#v", result)
+		}
+	})
+
+	t.Run("Should encode empty project knowledge collections as arrays", func(t *testing.T) {
+		t.Parallel()
+
+		result := transportArchiveResult(&corepkg.ArchiveResult{
+			Archived:         1,
+			ProjectKnowledge: &model.ProjectKnowledgeRefreshResult{},
+		})
+		body, err := json.Marshal(result)
+		if err != nil {
+			t.Fatalf("json.Marshal() error = %v", err)
+		}
+		for _, field := range []string{`"updated":[]`, `"unchanged":[]`, `"skipped":[]`, `"warnings":[]`} {
+			if !strings.Contains(string(body), field) {
+				t.Fatalf("transport archive JSON = %s, want %s", body, field)
+			}
 		}
 	})
 }

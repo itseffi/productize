@@ -24,7 +24,7 @@ Key characteristics:
 The standard development pipeline follows these phases in order. Each phase produces artifacts consumed by the next.
 
 1. **Setup** -- `productize setup` installs the skill catalog into explicitly selected target agents plus any setup assets shipped by enabled extensions.
-2. **Existing Project Adoption** (recommended for mature repos) -- `productize init existing` writes durable repo context under `.productize/project/`.
+2. **Existing Project Adoption** (recommended for mature repos) -- `productize init existing` refreshes five canonical project knowledge read models under `.productize/project/`.
 3. **Ideation** (optional) -- install and enable the first-party `idea-forge` extension, run `productize setup`, then use `/idea-forge` to expand a raw idea into a structured, research-backed spec at `.productize/tasks/<slug>/_idea.md`.
 4. **Requirements** -- `/create-prd` creates a business-focused Product Requirements Document at `.productize/tasks/<slug>/_prd.md` with ADRs.
 5. **Technical Design** -- `/create-techspec` translates the PRD into a technical specification at `.productize/tasks/<slug>/_techspec.md` with ADRs.
@@ -32,7 +32,7 @@ The standard development pipeline follows these phases in order. Each phase prod
 7. **Execution** -- `productize tasks run <slug> --ide <runtime>` dispatches task files sequentially to the configured AI agent for implementation.
 8. **Review** -- `/review-round` (manual AI review) or `productize reviews fetch <slug> --provider coderabbit --pr <N>` (external provider) produces review issue files under `reviews-NNN/`.
 9. **Remediation** -- `productize reviews fix <slug>` processes review issues, triages, fixes, and verifies each one.
-10. **Archive** -- `productize archive --name <slug>` moves fully completed workflows to `.productize/tasks/_archived/`.
+10. **Archive** -- `productize archive --name <slug>` moves fully completed workflows to `.productize/tasks/_archived/`, then refreshes project knowledge.
 
 Repeat phases 7-8 until the review is clean, then merge.
 
@@ -83,8 +83,8 @@ For a detailed step-by-step walkthrough of each phase, read `references/workflow
 | `productize reviews fix` | Process review issue files | `--name`, `--round`, `--concurrent`, `--batch-size`, `--ide` |
 | **Utilities** | | |
 | `productize tasks validate` | Validate task file metadata | `--name`, `--tasks-dir`, `--format` |
-| `productize sync` | Reconcile workflow artifacts into daemon `global.db` | `--name`, `--root-dir`, `--tasks-dir` |
-| `productize archive` | Move daemon-eligible completed workflows to archive | `--name`, `--root-dir`, `--tasks-dir` |
+| `productize sync` | Reconcile workflow artifacts into daemon `global.db`, then refresh project knowledge | `--name`, `--root-dir`, `--tasks-dir` |
+| `productize archive` | Move daemon-eligible completed workflows to archive, then refresh project knowledge | `--name`, `--root-dir`, `--tasks-dir` |
 | `productize migrate` | Convert legacy artifacts to frontmatter | `--name`, `--dry-run`, `--reviews-dir` |
 | **Agent Management** | | |
 | `productize agents list` | List resolved reusable agents | |
@@ -147,8 +147,10 @@ For detailed skill descriptions and inputs/outputs, read `references/skills-refe
   project/
     context.md                          # Project context pack for future work
     conventions.md                      # Detected commands and instruction sources
-    architecture.md                     # Deterministic directory/package map
-    decisions.md                        # Promoted ADRs and durable workflow memory
+    architecture.md                     # Repository map and promoted architecture ADRs
+    decisions.md                        # Promoted durable ADR content and shared memory
+    constraints.md                      # Durable constraints and unresolved risks
+    manual.md                           # Optional human-authored additions; never generated
   tasks/
     <slug>/                            # One directory per workflow
       _idea.md                         # Idea spec (from idea-forge)
@@ -176,7 +178,30 @@ Global paths:
 - `~/.productize/agents/<name>/` -- global reusable agents (workspace overrides global)
 - `~/.productize/extensions/` -- user-scoped extensions
 - `~/.productize/runs/<run-id>/` -- daemon-managed run artifacts and persisted exec sessions
-- `~/.productize/global.db` -- daemon workspace, workflow, task, and review catalog
+- `~/.productize/db/global.db` -- daemon workspace, workflow, task, and review catalog
+
+## Project Knowledge Lifecycle
+
+`context.md`, `conventions.md`, `architecture.md`, `decisions.md`, and
+`constraints.md` are canonical generated read models. Productize owns and
+rewrites them only when they carry the `productize:project-knowledge` marker.
+Keep deliberate human-authored additions in `.productize/project/manual.md`.
+
+- `productize init existing` explicitly creates or refreshes the read models.
+- A successful `productize sync` catalogs authored workflow artifacts and then
+  refreshes project knowledge.
+- `productize archive` moves an eligible workflow first and refreshes afterward,
+  preserving durable ADR content and shared memory from archived workflows.
+
+Idea, PRD, TechSpec, task-generation, and task-execution workflows read all five
+canonical documents when present, plus `manual.md` when present. Product-facing
+artifacts use architecture and constraints only for feasibility and boundaries.
+
+Sync or archive can succeed while the derived refresh reports `degraded: true`.
+Text output exposes the status, checksum, skipped paths, and warnings; JSON uses
+the optional `project_knowledge` object with `updated`, `unchanged`, `skipped`,
+`warnings`, `source_checksum`, and `degraded`. Resolve the warnings and run
+`productize sync` again to repair stale knowledge.
 
 ## Configuration
 

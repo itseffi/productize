@@ -370,6 +370,14 @@ func TestClientOperatorRequestsUseCanonicalContract(t *testing.T) {
 					return jsonStructResponse(t, http.StatusOK, contract.ArchiveResponse{
 						Archived:   true,
 						ArchivedAt: &syncedAt,
+						ProjectKnowledge: &contract.ProjectKnowledgeRefreshResult{
+							Updated:        []string{".productize/project/decisions.md"},
+							Unchanged:      []string{},
+							Skipped:        []string{},
+							Warnings:       []string{"project knowledge refresh failed"},
+							SourceChecksum: "archive-checksum",
+							Degraded:       true,
+						},
 					}), nil
 				case http.MethodPost + " /api/sync":
 					var payload contract.SyncRequest
@@ -385,6 +393,13 @@ func TestClientOperatorRequestsUseCanonicalContract(t *testing.T) {
 						SyncedAt:         &syncedAt,
 						WorkflowsScanned: 3,
 						SyncedPaths:      []string{"/tmp/workspace/.productize/tasks/demo"},
+						ProjectKnowledge: &contract.ProjectKnowledgeRefreshResult{
+							Updated:        []string{},
+							Unchanged:      []string{".productize/project/context.md"},
+							Skipped:        []string{},
+							Warnings:       []string{},
+							SourceChecksum: "sync-checksum",
+						},
 					}), nil
 				default:
 					t.Fatalf("unexpected request %s %s", req.Method, req.URL.RequestURI())
@@ -471,6 +486,11 @@ func TestClientOperatorRequestsUseCanonicalContract(t *testing.T) {
 	if !archiveResult.Archived || archiveResult.ArchivedAt == nil || !archiveResult.ArchivedAt.Equal(syncedAt) {
 		t.Fatalf("ArchiveTaskWorkflow() = %#v, want archived result", archiveResult)
 	}
+	if archiveResult.ProjectKnowledge == nil || !archiveResult.ProjectKnowledge.Degraded ||
+		archiveResult.ProjectKnowledge.SourceChecksum != "archive-checksum" ||
+		len(archiveResult.ProjectKnowledge.Updated) != 1 || len(archiveResult.ProjectKnowledge.Warnings) != 1 {
+		t.Fatalf("ArchiveTaskWorkflow().ProjectKnowledge = %#v, want lossless result", archiveResult.ProjectKnowledge)
+	}
 
 	syncResult, err := client.SyncWorkflow(context.Background(), apicore.SyncRequest{
 		Workspace:    "/tmp/workspace",
@@ -481,6 +501,11 @@ func TestClientOperatorRequestsUseCanonicalContract(t *testing.T) {
 	}
 	if syncResult.WorkspaceID != workspace.ID || syncResult.WorkflowSlug != "demo" || syncResult.WorkflowsScanned != 3 {
 		t.Fatalf("SyncWorkflow() = %#v, want canonical sync result", syncResult)
+	}
+	if syncResult.ProjectKnowledge == nil || syncResult.ProjectKnowledge.Degraded ||
+		syncResult.ProjectKnowledge.SourceChecksum != "sync-checksum" ||
+		len(syncResult.ProjectKnowledge.Unchanged) != 1 {
+		t.Fatalf("SyncWorkflow().ProjectKnowledge = %#v, want lossless result", syncResult.ProjectKnowledge)
 	}
 
 	if _, err := client.GetWorkspace(

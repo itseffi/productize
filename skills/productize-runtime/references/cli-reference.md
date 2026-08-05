@@ -36,9 +36,11 @@ productize init existing ../my-app --dry-run
 productize init existing --format json
 ```
 
-Writes `.productize/project/context.md`, `conventions.md`,
-`architecture.md`, and `decisions.md`. The command is deterministic and does
-not invoke an AI model.
+Creates or refreshes `.productize/project/context.md`, `conventions.md`, `architecture.md`,
+`decisions.md`, and `constraints.md`. These five files are generated read models
+owned only when they carry the `productize:project-knowledge` marker. Keep
+human-authored additions in `.productize/project/manual.md`, which refresh does
+not overwrite. The command is deterministic and does not invoke an AI model.
 
 ### `productize setup`
 
@@ -194,33 +196,48 @@ productize tasks validate --name my-feature
 
 ### `productize sync`
 
-Reconcile authored workflow artifacts under `.productize/tasks/` into the daemon `global.db` catalog.
+Reconcile authored workflow artifacts under `.productize/tasks/` into
+`~/.productize/db/global.db`, then refresh canonical project knowledge.
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
 | `--root-dir` | string | `.productize/tasks` | Workflow root to scan |
 | `--name` | string | | Restrict to one workflow |
 | `--tasks-dir` | string | | Restrict to one directory |
+| `--format` | string | text | Output format: text or json |
 
 ```
 productize sync
 productize sync --name my-feature
 ```
 
+Text output reports `Project knowledge status: current|degraded`, the source
+checksum when present, and every updated, unchanged, skipped, or warning entry.
+JSON includes the optional `project_knowledge` object with `updated`,
+`unchanged`, `skipped`, `warnings`, `source_checksum`, and `degraded`. Resolve
+warnings and run sync again to retry a degraded refresh.
+
 ### `productize archive`
 
-Move workflows that synced daemon state marks as complete to `.productize/tasks/_archived/<timestamp>-<name>`.
+Move workflows that synced daemon state marks as complete to
+`.productize/tasks/_archived/<timestamp>-<name>`, then refresh canonical project
+knowledge from active and archived workflows.
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
 | `--root-dir` | string | `.productize/tasks` | Workflow root to scan |
 | `--name` | string | | Restrict to one workflow |
 | `--tasks-dir` | string | | Restrict to one directory |
+| `--format` | string | text | Output format: text or json |
 
 ```
 productize archive
 productize archive --name my-feature
 ```
+
+Archive can succeed while its derived knowledge refresh is degraded. Text and
+JSON report the same project-knowledge status and fields as `productize sync`;
+the next sync retries and repairs stale knowledge after warnings are resolved.
 
 ### `productize migrate`
 
