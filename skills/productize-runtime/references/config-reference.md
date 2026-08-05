@@ -207,6 +207,23 @@ on_failed = "/Users/me/sounds/custom-fail.wav"
 
 **Platform requirements**: `afplay` (bundled with macOS), `paplay` (Linux, from `pulseaudio-utils`), or `powershell` + `System.Media.SoundPlayer` (Windows). On unix variants without one of these tools the feature silently falls back to no-op; playback errors never break a run.
 
+### `[project_knowledge]`
+
+Controls deterministic repository inventory used by `productize onboard existing`,
+the lower-level `productize init existing`, and later sync/archive refreshes.
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `exclude` | string[] | `[]` | Repository-relative subtree prefixes or slash-separated glob patterns to skip |
+| `max_entries` | int | `250000` | Maximum filesystem entries visited before returning partial results |
+| `max_source_bytes` | int | `1048576` | Maximum bytes parsed from one source document or manifest |
+| `max_section_bytes` | int | `8192` | Maximum bytes imported from one headed Markdown section |
+| `max_document_bytes` | int | `262144` | Maximum size of one generated canonical knowledge document; minimum `256` |
+
+CLI `--exclude` values are added to configured exclusions. Reaching a limit
+preserves safe partial results, emits a structured diagnostic, and marks project
+knowledge as requiring review.
+
 ## Complete Example
 
 ```toml
@@ -246,6 +263,13 @@ auto_push = false
 [exec]
 verbose = false
 persist = false
+
+[project_knowledge]
+exclude = ["fixtures/generated/", "examples/vendor/**"]
+max_entries = 250000
+max_source_bytes = 1048576
+max_section_bytes = 8192
+max_document_bytes = 262144
 
 [sound]
 enabled = true

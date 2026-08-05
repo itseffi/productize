@@ -205,15 +205,42 @@ type ValidationSuccess struct {
 	CheckedAt time.Time `json:"checked_at,omitempty"`
 }
 
+// ProjectInventorySummary contains deterministic repository scan counts.
+type ProjectInventorySummary struct {
+	Checksum               string `json:"checksum"`
+	EntriesScanned         int    `json:"entries_scanned"`
+	FilesDetected          int    `json:"files_detected"`
+	UnitsDetected          int    `json:"units_detected"`
+	CommandsDetected       int    `json:"commands_detected"`
+	DocumentationDetected  int    `json:"documentation_detected"`
+	AutomationDetected     int    `json:"automation_detected"`
+	SectionsImported       int    `json:"sections_imported"`
+	RepositoryADRsDetected int    `json:"repository_adrs_detected"`
+	RepositoryADRsImported int    `json:"repository_adrs_imported"`
+	UnresolvedFindings     int    `json:"unresolved_findings"`
+}
+
+// ProjectKnowledgeDiagnostic describes an actionable repository scan finding.
+type ProjectKnowledgeDiagnostic struct {
+	Code        string `json:"code"`
+	Severity    string `json:"severity"`
+	Path        string `json:"path,omitempty"`
+	Message     string `json:"message"`
+	Remediation string `json:"remediation,omitempty"`
+}
+
 // ProjectKnowledgeRefreshResult reports the state of canonical project
 // knowledge after a lifecycle refresh.
 type ProjectKnowledgeRefreshResult struct {
-	Updated        []string `json:"updated"`
-	Unchanged      []string `json:"unchanged"`
-	Skipped        []string `json:"skipped"`
-	Warnings       []string `json:"warnings"`
-	SourceChecksum string   `json:"source_checksum"`
-	Degraded       bool     `json:"degraded"`
+	Updated                []string                     `json:"updated"`
+	Unchanged              []string                     `json:"unchanged"`
+	Skipped                []string                     `json:"skipped"`
+	Warnings               []string                     `json:"warnings"`
+	SourceChecksum         string                       `json:"source_checksum"`
+	Degraded               bool                         `json:"degraded"`
+	Inventory              ProjectInventorySummary      `json:"inventory"`
+	Diagnostics            []ProjectKnowledgeDiagnostic `json:"diagnostics"`
+	ImportedRepositoryADRs int                          `json:"imported_repository_adrs"`
 }
 
 type ArchiveResult struct {

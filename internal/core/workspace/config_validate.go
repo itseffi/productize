@@ -12,6 +12,8 @@ import (
 	"github.com/itseffi/productize/internal/core/tasks"
 )
 
+const minimumProjectKnowledgeDocumentBytes = 256
+
 const (
 	workspaceConfigScope  = "workspace config"
 	globalConfigScope     = "global config"
@@ -52,7 +54,61 @@ func (cfg ProjectConfig) validate(scope string) error {
 	if err := validateSound(scope, cfg.Sound); err != nil {
 		return err
 	}
+	if err := validateProjectKnowledge(scope, cfg.ProjectKnowledge); err != nil {
+		return err
+	}
 	return nil
+}
+
+func validateProjectKnowledge(scope string, cfg ProjectKnowledgeConfig) error {
+	if cfg.Exclude != nil {
+		for index, pattern := range *cfg.Exclude {
+			if strings.TrimSpace(pattern) == "" {
+				return fmt.Errorf("%s[%d] cannot be empty", configFieldName(scope, "project_knowledge.exclude"), index)
+			}
+		}
+	}
+	for _, field := range []struct {
+		name  string
+		value int64
+		set   bool
+	}{
+		{"max_entries", int64Value(cfg.MaxEntries), cfg.MaxEntries != nil},
+		{"max_source_bytes", int64PointerValue(cfg.MaxSourceBytes), cfg.MaxSourceBytes != nil},
+		{"max_section_bytes", int64Value(cfg.MaxSectionBytes), cfg.MaxSectionBytes != nil},
+		{"max_document_bytes", int64Value(cfg.MaxDocumentBytes), cfg.MaxDocumentBytes != nil},
+	} {
+		if field.set && field.value <= 0 {
+			return fmt.Errorf(
+				"%s must be greater than zero (got %d)",
+				configFieldName(scope, "project_knowledge."+field.name),
+				field.value,
+			)
+		}
+	}
+	if cfg.MaxDocumentBytes != nil && *cfg.MaxDocumentBytes < minimumProjectKnowledgeDocumentBytes {
+		return fmt.Errorf(
+			"%s must be at least %d bytes so generated ownership metadata is preserved (got %d)",
+			configFieldName(scope, "project_knowledge.max_document_bytes"),
+			minimumProjectKnowledgeDocumentBytes,
+			*cfg.MaxDocumentBytes,
+		)
+	}
+	return nil
+}
+
+func int64Value(value *int) int64 {
+	if value == nil {
+		return 0
+	}
+	return int64(*value)
+}
+
+func int64PointerValue(value *int64) int64 {
+	if value == nil {
+		return 0
+	}
+	return *value
 }
 
 func validateSound(scope string, cfg SoundConfig) error {

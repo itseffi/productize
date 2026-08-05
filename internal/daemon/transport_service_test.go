@@ -418,6 +418,19 @@ func TestTransportSyncResult_ShouldMapStructuredFields(t *testing.T) {
 				Warnings:       []string{"protected architecture.md"},
 				SourceChecksum: "checksum-sync",
 				Degraded:       true,
+				Inventory: model.ProjectInventorySummary{
+					Checksum:               "inventory-sync",
+					EntriesScanned:         20,
+					AutomationDetected:     4,
+					RepositoryADRsImported: 2,
+				},
+				Diagnostics: []model.ProjectKnowledgeDiagnostic{{
+					Code:     "manifest_malformed",
+					Severity: "warning",
+					Path:     "apps/bad/package.json",
+					Message:  "invalid package manifest",
+				}},
+				ImportedRepositoryADRs: 2,
 			},
 		})
 
@@ -434,6 +447,12 @@ func TestTransportSyncResult_ShouldMapStructuredFields(t *testing.T) {
 		}
 		if result.ProjectKnowledge == nil || !result.ProjectKnowledge.Degraded ||
 			result.ProjectKnowledge.SourceChecksum != "checksum-sync" ||
+			result.ProjectKnowledge.Inventory.Checksum != "inventory-sync" ||
+			result.ProjectKnowledge.Inventory.EntriesScanned != 20 ||
+			result.ProjectKnowledge.Inventory.AutomationDetected != 4 ||
+			len(result.ProjectKnowledge.Diagnostics) != 1 ||
+			result.ProjectKnowledge.Diagnostics[0].Code != "manifest_malformed" ||
+			result.ProjectKnowledge.ImportedRepositoryADRs != 2 ||
 			len(result.ProjectKnowledge.Updated) != 1 || len(result.ProjectKnowledge.Unchanged) != 1 ||
 			len(result.ProjectKnowledge.Skipped) != 1 || len(result.ProjectKnowledge.Warnings) != 1 {
 			t.Fatalf("unexpected sync project knowledge: %#v", result.ProjectKnowledge)
@@ -452,11 +471,29 @@ func TestTransportSyncResult_ShouldMapStructuredFields(t *testing.T) {
 				Warnings:       []string{"protected architecture.md"},
 				SourceChecksum: "checksum-archive",
 				Degraded:       true,
+				Inventory: model.ProjectInventorySummary{
+					Checksum:           "inventory-archive",
+					EntriesScanned:     25,
+					AutomationDetected: 5,
+				},
+				Diagnostics: []model.ProjectKnowledgeDiagnostic{{
+					Code:     "documentation_section_truncated",
+					Severity: "warning",
+					Path:     "docs/architecture.md",
+					Message:  "section was truncated",
+				}},
+				ImportedRepositoryADRs: 3,
 			},
 		})
 
 		if !result.Archived || result.ProjectKnowledge == nil || !result.ProjectKnowledge.Degraded ||
 			result.ProjectKnowledge.SourceChecksum != "checksum-archive" ||
+			result.ProjectKnowledge.Inventory.Checksum != "inventory-archive" ||
+			result.ProjectKnowledge.Inventory.EntriesScanned != 25 ||
+			result.ProjectKnowledge.Inventory.AutomationDetected != 5 ||
+			len(result.ProjectKnowledge.Diagnostics) != 1 ||
+			result.ProjectKnowledge.Diagnostics[0].Code != "documentation_section_truncated" ||
+			result.ProjectKnowledge.ImportedRepositoryADRs != 3 ||
 			len(result.ProjectKnowledge.Updated) != 1 || len(result.ProjectKnowledge.Unchanged) != 1 ||
 			len(result.ProjectKnowledge.Skipped) != 1 || len(result.ProjectKnowledge.Warnings) != 1 {
 			t.Fatalf("unexpected archive result: %#v", result)
@@ -474,7 +511,13 @@ func TestTransportSyncResult_ShouldMapStructuredFields(t *testing.T) {
 		if err != nil {
 			t.Fatalf("json.Marshal() error = %v", err)
 		}
-		for _, field := range []string{`"updated":[]`, `"unchanged":[]`, `"skipped":[]`, `"warnings":[]`} {
+		for _, field := range []string{
+			`"updated":[]`,
+			`"unchanged":[]`,
+			`"skipped":[]`,
+			`"warnings":[]`,
+			`"diagnostics":[]`,
+		} {
 			if !strings.Contains(string(body), field) {
 				t.Fatalf("transport archive JSON = %s, want %s", body, field)
 			}

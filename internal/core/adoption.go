@@ -4,25 +4,32 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/itseffi/productize/internal/core/frontmatter"
 	"github.com/itseffi/productize/internal/core/model"
+	"github.com/itseffi/productize/internal/core/projectknowledge"
+	"github.com/itseffi/productize/internal/core/workspace"
 )
 
 const (
 	projectKnowledgeMarker = "<!-- productize:project-knowledge v1 -->"
+	adrStatusAccepted      = "accepted"
+	adrStatusDeprecated    = "deprecated"
 	adrStatusSuperseded    = "superseded"
 )
 
 type projectScan struct {
+	Inventory           projectknowledge.Inventory
+	MaxSourceBytes      int64
+	MaxSectionBytes     int
+	MaxDocumentBytes    int
 	Manifests           []string
 	PackageManagers     []string
 	BuildCommands       []string
@@ -94,19 +101,37 @@ func adoptExistingProject(ctx context.Context, cfg model.ProjectAdoptionConfig) 
 		return nil, fmt.Errorf("adopt existing project: %w", err)
 	}
 
-	scan, err := scanExistingProject(ctx, root)
+	workspaceConfig, _, err := workspace.LoadConfig(ctx, root)
+	if err != nil {
+		return nil, fmt.Errorf("load project knowledge configuration: %w", err)
+	}
+	scan, err := scanExistingProjectWithConfig(ctx, root, cfg.Excludes, workspaceConfig.ProjectKnowledge)
 	if err != nil {
 		return nil, err
 	}
 
 	docs := renderProjectDocs(scan)
+	_, limitDiagnostics := enforceProjectDocumentLimits(docs, scan.MaxDocumentBytes)
+	for _, diagnostic := range limitDiagnostics {
+		scan.Inventory.Diagnostics = append(scan.Inventory.Diagnostics, diagnostic)
+		scan.Inventory.Summary.UnresolvedFindings++
+		scan.Warnings = append(scan.Warnings, diagnostic.Message)
+	}
+	if len(limitDiagnostics) > 0 {
+		docs = renderProjectDocs(scan)
+	}
+	docs, _ = enforceProjectDocumentLimits(docs, scan.MaxDocumentBytes)
+	projectDir := filepath.ToSlash(filepath.Join(model.WorkflowRootDirName, model.WorkflowProjectDirName))
 	result := &model.ProjectAdoptionResult{
-		WorkspaceRoot:       root,
-		ProjectDir:          filepath.ToSlash(filepath.Join(model.WorkflowRootDirName, model.WorkflowProjectDirName)),
-		Warnings:            append([]string(nil), scan.Warnings...),
-		PromotedADRs:        len(scan.AcceptedADRs),
-		PromotedMemoryItems: countPromotedMemoryItems(scan.WorkflowMemories),
-		SourceChecksum:      checksumProjectDocs(docs),
+		WorkspaceRoot:          root,
+		ProjectDir:             projectDir,
+		Warnings:               append([]string(nil), scan.Warnings...),
+		PromotedADRs:           len(scan.AcceptedADRs),
+		ImportedRepositoryADRs: scan.Inventory.Summary.RepositoryADRsImported,
+		PromotedMemoryItems:    countPromotedMemoryItems(scan.WorkflowMemories),
+		SourceChecksum:         checksumProjectDocs(docs),
+		Inventory:              adoptionInventorySummary(scan.Inventory.Summary),
+		Diagnostics:            adoptionDiagnostics(scan.Inventory.Diagnostics),
 	}
 	if err := writeProjectDocs(ctx, root, docs, cfg, result); err != nil {
 		return result, err
@@ -144,33 +169,53 @@ func resolveProjectAdoptionRoot(workspaceRoot string) (string, error) {
 }
 
 func scanExistingProject(ctx context.Context, root string) (projectScan, error) {
-	var scan projectScan
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return scan, fmt.Errorf("read project root: %w", err)
-	}
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return scan, fmt.Errorf("scan project root: %w", err)
-		}
-		name := entry.Name()
-		if shouldIgnoreProjectPath(name, entry.IsDir()) {
-			continue
-		}
-		if entry.IsDir() {
-			scan.TopLevelDirectories = append(scan.TopLevelDirectories, name+"/")
-			continue
-		}
-		scan.TopLevelFiles = append(scan.TopLevelFiles, name)
-	}
-	sort.Strings(scan.TopLevelDirectories)
-	sort.Strings(scan.TopLevelFiles)
+	return scanExistingProjectWithConfig(ctx, root, nil, workspace.ProjectKnowledgeConfig{})
+}
 
-	scanKnownProjectFiles(root, &scan)
-	scanMakefileCommands(root, &scan)
-	scanPackageJSON(root, &scan)
-	if err := scanAgentInstructions(ctx, root, &scan); err != nil {
-		return scan, err
+func scanExistingProjectWithConfig(
+	ctx context.Context,
+	root string,
+	commandExcludes []string,
+	configured workspace.ProjectKnowledgeConfig,
+) (projectScan, error) {
+	var scan projectScan
+	limits := projectKnowledgeLimits(configured)
+	configuredExcludes := cloneOptionalStrings(configured.Exclude)
+	inventory, err := projectknowledge.Scan(ctx, projectknowledge.Config{
+		Root:     root,
+		Excludes: append(configuredExcludes, commandExcludes...),
+		Limits:   limits,
+	})
+	if err != nil {
+		return scan, fmt.Errorf("inventory existing project: %w", err)
+	}
+	scan.Inventory = inventory
+	scan.MaxSourceBytes = limits.MaxSourceBytes
+	scan.MaxSectionBytes = limits.MaxSectionBytes
+	scan.MaxDocumentBytes = limits.MaxDocumentBytes
+	scan.Manifests = append(scan.Manifests, inventory.Manifests...)
+	scan.PackageManagers = append(scan.PackageManagers, inventory.PackageManagers...)
+	scan.AgentInstructions = append(scan.AgentInstructions, inventory.AgentInstructions...)
+	scan.Documentation = append(scan.Documentation, inventory.Documentation...)
+	scan.TopLevelDirectories = append(scan.TopLevelDirectories, inventory.TopLevelDirs...)
+	scan.TopLevelFiles = append(scan.TopLevelFiles, inventory.TopLevelFiles...)
+	for _, command := range inventory.Commands {
+		display := displayProjectCommand(command)
+		if command.Kind == "test" {
+			scan.TestCommands = append(scan.TestCommands, display)
+		} else {
+			scan.BuildCommands = append(scan.BuildCommands, display)
+		}
+	}
+	for _, diagnostic := range inventory.Diagnostics {
+		if diagnostic.Severity == projectknowledge.SeverityInfo {
+			continue
+		}
+		warning := diagnostic.Message
+		if diagnostic.Path != "" {
+			warning = diagnostic.Path + ": " + warning
+		}
+		scan.Warnings = append(scan.Warnings, warning)
 	}
 	if err := scanWorkflowKnowledge(ctx, root, &scan); err != nil {
 		return scan, err
@@ -179,209 +224,68 @@ func scanExistingProject(ctx context.Context, root string) (projectScan, error) 
 	return scan, nil
 }
 
-func shouldIgnoreProjectPath(name string, isDir bool) bool {
-	switch name {
-	case ".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "target",
-		".next", "out", "coverage", ".cache", ".turbo":
-		return true
+func projectKnowledgeLimits(configured workspace.ProjectKnowledgeConfig) projectknowledge.Limits {
+	limits := projectknowledge.Limits{
+		MaxEntries:       projectknowledge.DefaultMaxEntries,
+		MaxSourceBytes:   projectknowledge.DefaultMaxSourceBytes,
+		MaxSectionBytes:  projectknowledge.DefaultMaxSectionBytes,
+		MaxDocumentBytes: projectknowledge.DefaultMaxDocumentBytes,
 	}
-	return isDir && strings.HasPrefix(name, ".") && name != model.WorkflowRootDirName && name != ".github"
+	if configured.MaxEntries != nil {
+		limits.MaxEntries = *configured.MaxEntries
+	}
+	if configured.MaxSourceBytes != nil {
+		limits.MaxSourceBytes = *configured.MaxSourceBytes
+	}
+	if configured.MaxSectionBytes != nil {
+		limits.MaxSectionBytes = *configured.MaxSectionBytes
+	}
+	if configured.MaxDocumentBytes != nil {
+		limits.MaxDocumentBytes = *configured.MaxDocumentBytes
+	}
+	return limits
 }
 
-func scanKnownProjectFiles(root string, scan *projectScan) {
-	manifestCandidates := []string{
-		"go.mod",
-		"go.sum",
-		"package.json",
-		"pnpm-lock.yaml",
-		"package-lock.json",
-		"yarn.lock",
-		"bun.lockb",
-		"Cargo.toml",
-		"pyproject.toml",
-		"requirements.txt",
-		"Makefile",
-		"justfile",
-		"Dockerfile",
-		"docker-compose.yml",
-		"tsconfig.json",
-		"deno.json",
-	}
-	for _, candidate := range manifestCandidates {
-		if regularFileExists(filepath.Join(root, candidate)) {
-			scan.Manifests = append(scan.Manifests, candidate)
-		}
-	}
-
-	switch {
-	case regularFileExists(filepath.Join(root, "go.mod")):
-		scan.PackageManagers = append(scan.PackageManagers, "go")
-		scan.TestCommands = append(scan.TestCommands, "go test ./...")
-	case regularFileExists(filepath.Join(root, "Cargo.toml")):
-		scan.PackageManagers = append(scan.PackageManagers, "cargo")
-		scan.BuildCommands = append(scan.BuildCommands, "cargo build")
-		scan.TestCommands = append(scan.TestCommands, "cargo test")
-	}
-	switch {
-	case regularFileExists(filepath.Join(root, "pnpm-lock.yaml")):
-		scan.PackageManagers = append(scan.PackageManagers, "pnpm")
-	case regularFileExists(filepath.Join(root, "yarn.lock")):
-		scan.PackageManagers = append(scan.PackageManagers, "yarn")
-	case regularFileExists(filepath.Join(root, "bun.lockb")):
-		scan.PackageManagers = append(scan.PackageManagers, "bun")
-	case regularFileExists(filepath.Join(root, "package-lock.json")),
-		regularFileExists(filepath.Join(root, "package.json")):
-		scan.PackageManagers = append(scan.PackageManagers, "npm")
-	}
-
-	docCandidates := []string{"README.md", "docs", "CONTRIBUTING.md", "CHANGELOG.md", "LICENSE"}
-	for _, candidate := range docCandidates {
-		if pathExists(filepath.Join(root, candidate)) {
-			scan.Documentation = append(scan.Documentation, candidate)
-		}
-	}
-}
-
-func scanMakefileCommands(root string, scan *projectScan) {
-	path := filepath.Join(root, "Makefile")
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return
-	}
-	for _, line := range strings.Split(string(content), "\n") {
-		target, ok := parseMakeTarget(line)
-		if !ok {
-			continue
-		}
-		command := "make " + target
-		switch target {
-		case "build", "verify", "fmt", "lint":
-			scan.BuildCommands = append(scan.BuildCommands, command)
-		case "test":
-			scan.TestCommands = append(scan.TestCommands, command)
-		}
-	}
-}
-
-func parseMakeTarget(line string) (string, bool) {
-	trimmed := strings.TrimSpace(line)
-	if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(line, "\t") {
-		return "", false
-	}
-	idx := strings.Index(trimmed, ":")
-	if idx <= 0 {
-		return "", false
-	}
-	target := strings.TrimSpace(trimmed[:idx])
-	if target == "" || strings.ContainsAny(target, " \t$") || strings.HasPrefix(target, ".") {
-		return "", false
-	}
-	return target, true
-}
-
-func scanPackageJSON(root string, scan *projectScan) {
-	path := filepath.Join(root, "package.json")
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return
-	}
-	var parsed struct {
-		Scripts map[string]string `json:"scripts"`
-	}
-	if err := json.Unmarshal(content, &parsed); err != nil {
-		scan.Warnings = append(scan.Warnings, "package.json could not be parsed")
-		return
-	}
-	for _, name := range []string{"build", "typecheck", "lint", "format"} {
-		if _, ok := parsed.Scripts[name]; ok {
-			scan.BuildCommands = append(scan.BuildCommands, packageRunCommand(scan.PackageManagers, name))
-		}
-	}
-	for _, name := range []string{"test", "test:unit", "test:integration"} {
-		if _, ok := parsed.Scripts[name]; ok {
-			scan.TestCommands = append(scan.TestCommands, packageRunCommand(scan.PackageManagers, name))
-		}
-	}
-}
-
-func packageRunCommand(packageManagers []string, script string) string {
-	for _, manager := range packageManagers {
-		switch manager {
-		case "pnpm":
-			return "pnpm " + script
-		case "yarn":
-			return "yarn " + script
-		case "bun":
-			return "bun run " + script
-		}
-	}
-	return "npm run " + script
-}
-
-func scanAgentInstructions(ctx context.Context, root string, scan *projectScan) error {
-	candidates := map[string]bool{
-		"AGENTS.md":                       true,
-		"CLAUDE.md":                       true,
-		".cursorrules":                    true,
-		".github/copilot-instructions.md": true,
-	}
-	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return fmt.Errorf("resolve project-relative instruction path: %w", err)
-		}
-		rel = filepath.ToSlash(rel)
-		if entry.IsDir() {
-			return handleInstructionDir(rel, entry.Name())
-		}
-		if isAgentInstructionFile(rel, candidates) {
-			scan.AgentInstructions = append(scan.AgentInstructions, rel)
-		}
-		return nil
-	})
-}
-
-func handleInstructionDir(rel string, name string) error {
-	switch {
-	case rel == ".":
-		return nil
-	case rel == ".productize/runs":
-		return filepath.SkipDir
-	case rel == ".cursor" || rel == ".codex":
-		return nil
-	case strings.HasPrefix(rel, ".cursor/") || strings.HasPrefix(rel, ".codex/"):
-		return nil
-	case shouldIgnoreProjectPath(name, true):
-		return filepath.SkipDir
-	default:
+func cloneOptionalStrings(values *[]string) []string {
+	if values == nil {
 		return nil
 	}
+	return append([]string(nil), (*values)...)
 }
 
-func isAgentInstructionFile(rel string, candidates map[string]bool) bool {
-	return candidates[rel] ||
-		isMarkdownFileUnder(rel, ".cursor/rules/") ||
-		isMarkdownFileUnder(rel, ".codex/")
-}
-
-func isMarkdownFileUnder(rel string, prefix string) bool {
-	return strings.HasPrefix(rel, prefix) && strings.HasSuffix(rel, ".md")
+func displayProjectCommand(command projectknowledge.Command) string {
+	if command.WorkingDirectory == "." {
+		return command.Command
+	}
+	return "cd " + command.WorkingDirectory + " && " + command.Command
 }
 
 func scanWorkflowKnowledge(ctx context.Context, root string, scan *projectScan) error {
 	tasksRoot := model.TasksBaseDirForWorkspace(root)
-	entries, err := os.ReadDir(tasksRoot)
+	resolvedTasksRoot, err := resolveWorkflowKnowledgePath(root, tasksRoot)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		return fmt.Errorf("read Productize tasks root: %w", err)
+		recordWorkflowKnowledgeDiagnostic(scan, projectknowledge.Diagnostic{
+			Code:        "workflow_tasks_directory_unreadable",
+			Severity:    projectknowledge.SeverityWarning,
+			Path:        repositoryRelativePath(root, tasksRoot),
+			Message:     "Productize tasks directory could not be inspected: " + workflowKnowledgeErrorSummary(err),
+			Remediation: "Fix the Productize tasks directory and rerun onboarding.",
+		})
+		return nil
+	}
+	entries, err := os.ReadDir(resolvedTasksRoot)
+	if err != nil {
+		recordWorkflowKnowledgeDiagnostic(scan, projectknowledge.Diagnostic{
+			Code:        "workflow_tasks_directory_unreadable",
+			Severity:    projectknowledge.SeverityWarning,
+			Path:        repositoryRelativePath(root, tasksRoot),
+			Message:     "Productize tasks directory could not be read: " + workflowKnowledgeErrorSummary(err),
+			Remediation: "Fix Productize tasks directory permissions and rerun onboarding.",
+		})
+		return nil
 	}
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
@@ -411,12 +315,30 @@ func scanWorkflowKnowledge(ctx context.Context, root string, scan *projectScan) 
 }
 
 func scanArchivedWorkflows(ctx context.Context, root string, archivedRoot string, scan *projectScan) error {
-	entries, err := os.ReadDir(archivedRoot)
+	resolvedArchivedRoot, err := resolveWorkflowKnowledgePath(root, archivedRoot)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		return fmt.Errorf("read archived workflows: %w", err)
+		recordWorkflowKnowledgeDiagnostic(scan, projectknowledge.Diagnostic{
+			Code:        "workflow_archive_directory_unreadable",
+			Severity:    projectknowledge.SeverityWarning,
+			Path:        repositoryRelativePath(root, archivedRoot),
+			Message:     "Archived workflow directory could not be inspected: " + workflowKnowledgeErrorSummary(err),
+			Remediation: "Fix the archived workflow directory and rerun onboarding.",
+		})
+		return nil
+	}
+	entries, err := os.ReadDir(resolvedArchivedRoot)
+	if err != nil {
+		recordWorkflowKnowledgeDiagnostic(scan, projectknowledge.Diagnostic{
+			Code:        "workflow_archive_directory_unreadable",
+			Severity:    projectknowledge.SeverityWarning,
+			Path:        repositoryRelativePath(root, archivedRoot),
+			Message:     "Archived workflow directory could not be read: " + workflowKnowledgeErrorSummary(err),
+			Remediation: "Fix archived workflow directory permissions and rerun onboarding.",
+		})
+		return nil
 	}
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
@@ -451,7 +373,7 @@ func scanWorkflowKnowledgeSource(
 	if err := scanWorkflowADRs(ctx, root, workflow, source.Dir, scan); err != nil {
 		return err
 	}
-	if memory := scanWorkflowMemory(root, workflow, source.Dir, source.Archived); len(memory.Sections) > 0 {
+	if memory := scanWorkflowMemory(root, workflow, source.Dir, source.Archived, scan); len(memory.Sections) > 0 {
 		scan.WorkflowMemories = append(scan.WorkflowMemories, memory)
 	}
 	return nil
@@ -500,12 +422,30 @@ func isLowerAlphaNumeric(value string, minLength, maxLength int) bool {
 
 func scanWorkflowADRs(ctx context.Context, root, workflow, workflowDir string, scan *projectScan) error {
 	adrsDir := filepath.Join(workflowDir, "adrs")
-	entries, err := os.ReadDir(adrsDir)
+	resolvedADRsDir, err := resolveWorkflowKnowledgePath(root, adrsDir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		return fmt.Errorf("read workflow ADRs: %w", err)
+		recordWorkflowKnowledgeDiagnostic(scan, projectknowledge.Diagnostic{
+			Code:        "workflow_adr_directory_unreadable",
+			Severity:    projectknowledge.SeverityWarning,
+			Path:        repositoryRelativePath(root, adrsDir),
+			Message:     "Workflow ADR directory could not be inspected: " + workflowKnowledgeErrorSummary(err),
+			Remediation: "Fix the workflow ADR directory and rerun onboarding.",
+		})
+		return nil
+	}
+	entries, err := os.ReadDir(resolvedADRsDir)
+	if err != nil {
+		recordWorkflowKnowledgeDiagnostic(scan, projectknowledge.Diagnostic{
+			Code:        "workflow_adr_directory_unreadable",
+			Severity:    projectknowledge.SeverityWarning,
+			Path:        repositoryRelativePath(root, adrsDir),
+			Message:     "Workflow ADR directory could not be read: " + workflowKnowledgeErrorSummary(err),
+			Remediation: "Fix workflow ADR directory permissions and rerun onboarding.",
+		})
+		return nil
 	}
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
@@ -515,24 +455,144 @@ func scanWorkflowADRs(ctx context.Context, root, workflow, workflowDir string, s
 			continue
 		}
 		path := filepath.Join(adrsDir, entry.Name())
-		content, err := os.ReadFile(path)
+		rel := repositoryRelativePath(root, path)
+		content, err := readBoundedWorkflowKnowledgeSource(root, path, scan.MaxSourceBytes)
 		if err != nil {
-			return fmt.Errorf("read workflow ADR %s: %w", path, err)
+			code := "workflow_adr_unreadable"
+			if errors.Is(err, errWorkflowKnowledgeSourceTooLarge) {
+				code = "workflow_adr_source_too_large"
+			}
+			recordWorkflowKnowledgeDiagnostic(scan, projectknowledge.Diagnostic{
+				Code:        code,
+				Severity:    projectknowledge.SeverityWarning,
+				Path:        rel,
+				Message:     "Workflow ADR could not be imported: " + workflowKnowledgeErrorSummary(err),
+				Remediation: "Fix or split the workflow ADR and rerun onboarding.",
+			})
+			continue
 		}
-		rel, err := filepath.Rel(root, path)
+		adr, include, err := parsePromotedADR(string(content), entry.Name(), workflow, rel)
 		if err != nil {
-			return fmt.Errorf("resolve workflow ADR path: %w", err)
-		}
-		adr, include, err := parsePromotedADR(string(content), entry.Name(), workflow, filepath.ToSlash(rel))
-		if err != nil {
-			scan.Warnings = append(scan.Warnings, fmt.Sprintf("%s could not be parsed: %v", filepath.ToSlash(rel), err))
+			recordWorkflowKnowledgeDiagnostic(scan, projectknowledge.Diagnostic{
+				Code:        "workflow_adr_malformed",
+				Severity:    projectknowledge.SeverityWarning,
+				Path:        rel,
+				Message:     "Workflow ADR could not be parsed: " + err.Error(),
+				Remediation: "Fix the workflow ADR structure and rerun onboarding.",
+			})
 			continue
 		}
 		if include {
+			truncatePromotedADRSections(&adr, scan.MaxSectionBytes, scan)
 			scan.AcceptedADRs = append(scan.AcceptedADRs, adr)
 		}
 	}
 	return nil
+}
+
+var (
+	errWorkflowKnowledgeSourceTooLarge    = errors.New("workflow knowledge source exceeds configured limit")
+	errWorkflowKnowledgeOutsideRepository = errors.New("workflow knowledge source resolves outside repository")
+)
+
+func resolveWorkflowKnowledgePath(root, sourcePath string) (string, error) {
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", err
+	}
+	resolvedPath, err := filepath.EvalSymlinks(sourcePath)
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(resolvedRoot, resolvedPath)
+	if err != nil {
+		return "", err
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", errWorkflowKnowledgeOutsideRepository
+	}
+	return resolvedPath, nil
+}
+
+func readBoundedWorkflowKnowledgeSource(root, sourcePath string, maxBytes int64) ([]byte, error) {
+	resolvedPath, err := resolveWorkflowKnowledgePath(root, sourcePath)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(resolvedPath)
+	if err != nil {
+		return nil, err
+	}
+	if maxBytes > 0 && info.Size() > maxBytes {
+		return nil, fmt.Errorf("%w (%d bytes, limit %d)", errWorkflowKnowledgeSourceTooLarge, info.Size(), maxBytes)
+	}
+	return os.ReadFile(resolvedPath)
+}
+
+func workflowKnowledgeErrorSummary(err error) string {
+	switch {
+	case errors.Is(err, errWorkflowKnowledgeSourceTooLarge):
+		return err.Error()
+	case errors.Is(err, errWorkflowKnowledgeOutsideRepository):
+		return "source resolves outside the repository"
+	case errors.Is(err, os.ErrPermission):
+		return "permission denied"
+	case errors.Is(err, os.ErrNotExist):
+		return "source does not exist"
+	default:
+		return "filesystem access failed"
+	}
+}
+
+func repositoryRelativePath(root, sourcePath string) string {
+	rel, err := filepath.Rel(root, sourcePath)
+	if err != nil {
+		return filepath.ToSlash(filepath.Base(sourcePath))
+	}
+	return filepath.ToSlash(rel)
+}
+
+func recordWorkflowKnowledgeDiagnostic(scan *projectScan, diagnostic projectknowledge.Diagnostic) {
+	for _, existing := range scan.Inventory.Diagnostics {
+		if existing == diagnostic {
+			return
+		}
+	}
+	scan.Inventory.Diagnostics = append(scan.Inventory.Diagnostics, diagnostic)
+	if diagnostic.Severity != projectknowledge.SeverityInfo {
+		scan.Inventory.Summary.UnresolvedFindings++
+		warning := diagnostic.Message
+		if diagnostic.Path != "" {
+			warning = diagnostic.Path + ": " + warning
+		}
+		scan.Warnings = append(scan.Warnings, warning)
+	}
+}
+
+func truncatePromotedADRSections(adr *promotedADR, maxBytes int, scan *projectScan) {
+	sections := []struct {
+		name  string
+		value *string
+	}{
+		{name: "Decision", value: &adr.Decision},
+		{name: "Consequences", value: &adr.Consequences},
+		{name: "Risks", value: &adr.Risks},
+		{name: "Constraints", value: &adr.Constraints},
+	}
+	for _, section := range sections {
+		truncated, changed := truncateProjectKnowledgeMarkdown(*section.value, maxBytes)
+		if !changed {
+			continue
+		}
+		*section.value = truncated
+		recordWorkflowKnowledgeDiagnostic(scan, projectknowledge.Diagnostic{
+			Code:        "workflow_adr_section_truncated",
+			Severity:    projectknowledge.SeverityWarning,
+			Path:        adr.SourcePath,
+			Message:     fmt.Sprintf("Workflow ADR section %q was truncated to %d bytes.", section.name, maxBytes),
+			Remediation: "Keep durable workflow ADR sections concise and rerun onboarding.",
+		})
+	}
 }
 
 func parsePromotedADR(content, filename, workflow, sourcePath string) (promotedADR, bool, error) {
@@ -551,7 +611,7 @@ func parsePromotedADR(content, filename, workflow, sourcePath string) (promotedA
 	}
 	status, supersededBy := normalizeADRStatus(statusValue)
 	switch status {
-	case "accepted", "deprecated", adrStatusSuperseded:
+	case adrStatusAccepted, adrStatusDeprecated, adrStatusSuperseded:
 	case "proposed", "":
 		return promotedADR{}, false, nil
 	default:
@@ -589,7 +649,7 @@ func normalizeADRStatus(value string) (string, string) {
 		return adrStatusSuperseded, strings.TrimSpace(value[len(supersededPrefix):])
 	}
 	switch lower {
-	case "accepted", "deprecated", adrStatusSuperseded, "proposed":
+	case adrStatusAccepted, adrStatusDeprecated, adrStatusSuperseded, "proposed":
 		return lower, ""
 	default:
 		return "", ""
@@ -667,25 +727,46 @@ func extractMarkdownTitle(content, fallback string) string {
 	return fallback
 }
 
-func scanWorkflowMemory(root, workflow string, workflowDir string, archived bool) promotedWorkflowMemory {
+func scanWorkflowMemory(
+	root,
+	workflow,
+	workflowDir string,
+	archived bool,
+	scan *projectScan,
+) promotedWorkflowMemory {
 	path := filepath.Join(workflowDir, "memory", "MEMORY.md")
-	content, err := os.ReadFile(path)
+	rel := repositoryRelativePath(root, path)
+	content, err := readBoundedWorkflowKnowledgeSource(root, path, scan.MaxSourceBytes)
 	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			code := "workflow_memory_unreadable"
+			if errors.Is(err, errWorkflowKnowledgeSourceTooLarge) {
+				code = "workflow_memory_source_too_large"
+			}
+			recordWorkflowKnowledgeDiagnostic(scan, projectknowledge.Diagnostic{
+				Code:        code,
+				Severity:    projectknowledge.SeverityWarning,
+				Path:        rel,
+				Message:     "Workflow memory could not be imported: " + workflowKnowledgeErrorSummary(err),
+				Remediation: "Fix or split workflow memory and rerun onboarding.",
+			})
+		}
 		return promotedWorkflowMemory{}
-	}
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		rel = path
 	}
 	return promotedWorkflowMemory{
 		Workflow: workflow,
-		Path:     filepath.ToSlash(rel),
+		Path:     rel,
 		Archived: archived,
-		Sections: extractDurableMemorySections(string(content)),
+		Sections: extractDurableMemorySections(string(content), rel, scan.MaxSectionBytes, scan),
 	}
 }
 
-func extractDurableMemorySections(content string) []promotedMemorySection {
+func extractDurableMemorySections(
+	content,
+	sourcePath string,
+	maxSectionBytes int,
+	scan *projectScan,
+) []promotedMemorySection {
 	allowed := map[string]bool{
 		"Shared Decisions": true,
 		"Shared Learnings": true,
@@ -699,7 +780,22 @@ func extractDurableMemorySections(content string) []promotedMemorySection {
 		if currentTitle == "" {
 			return
 		}
-		lines := compactNonEmptyLines(currentLines)
+		sectionContent := strings.TrimSpace(strings.Join(currentLines, "\n"))
+		sectionContent, truncated := truncateProjectKnowledgeMarkdown(sectionContent, maxSectionBytes)
+		if truncated {
+			recordWorkflowKnowledgeDiagnostic(scan, projectknowledge.Diagnostic{
+				Code:     "workflow_memory_section_truncated",
+				Severity: projectknowledge.SeverityWarning,
+				Path:     sourcePath,
+				Message: fmt.Sprintf(
+					"Workflow memory section %q was truncated to %d bytes.",
+					currentTitle,
+					maxSectionBytes,
+				),
+				Remediation: "Keep durable workflow memory sections concise and rerun onboarding.",
+			})
+		}
+		lines := compactNonEmptyLines(strings.Split(sectionContent, "\n"))
 		if len(lines) > 0 {
 			result = append(result, promotedMemorySection{Title: currentTitle, Lines: lines})
 		}
@@ -777,13 +873,21 @@ func renderContextDoc(scan projectScan) string {
 	var b strings.Builder
 	writeDocHeader(&b, "Project Context")
 	fmt.Fprintf(&b, "## Summary\n\n")
-	fmt.Fprintf(&b, "- Detected package managers: %s\n", inlineList(scan.PackageManagers, "none"))
+	fmt.Fprintf(&b, "- Detected package managers: %s\n", inlineList(scan.PackageManagers))
+	fmt.Fprintf(&b, "- Detected repository units: %d\n", len(scan.Inventory.Units))
 	fmt.Fprintf(&b, "- Active Productize workflows: %d\n", len(scan.ActiveWorkflows))
 	fmt.Fprintf(&b, "- Archived Productize workflows: %d\n\n", len(scan.ArchivedWorkflows))
+	writeKnowledgeCoverage(&b, scan.Inventory.Summary)
+	writeRepositoryUnits(&b, scan.Inventory.Units)
+	readFirst := append([]string{}, scan.AgentInstructions...)
+	readFirst = append(readFirst, scan.Documentation...)
+	readFirst = append(readFirst, scan.Inventory.Automation...)
+	sort.Strings(readFirst)
+	readFirst = uniqueStrings(readFirst)
 	writeListSection(
 		&b,
 		"Read First",
-		append([]string{}, scan.AgentInstructions...),
+		readFirst,
 		"No project instruction files detected.",
 	)
 	writeListSection(
@@ -822,8 +926,9 @@ func renderConventionsDoc(scan projectScan) string {
 	var b strings.Builder
 	writeDocHeader(&b, "Project Conventions")
 	writeListSection(&b, "Instruction Sources", scan.AgentInstructions, "No instruction sources detected.")
-	writeListSection(&b, "Build Commands", scan.BuildCommands, "No build commands detected.")
-	writeListSection(&b, "Test Commands", scan.TestCommands, "No test commands detected.")
+	writeListSection(&b, "Automation Sources", scan.Inventory.Automation, "No CI automation sources detected.")
+	writeQualifiedCommands(&b, scan.Inventory.Commands, scan.BuildCommands, scan.TestCommands)
+	writeImportedExcerpts(&b, scan.Inventory.Excerpts, "conventions", "Imported Convention Sources")
 	fmt.Fprintf(&b, "## Notes\n\n")
 	fmt.Fprintf(
 		&b,
@@ -848,6 +953,9 @@ func renderArchitectureDoc(scan projectScan) string {
 		fmt.Fprintf(&b, "\n")
 	}
 	writeListSection(&b, "Documentation Surfaces", scan.Documentation, "No documentation surfaces detected.")
+	writeRepositoryUnits(&b, scan.Inventory.Units)
+	writeImportedExcerpts(&b, scan.Inventory.Excerpts, "architecture", "Imported Architecture Sources")
+	writeRepositoryArchitectureADRs(&b, scan.Inventory.RepositoryADRs)
 	fmt.Fprintf(&b, "## Architectural Decisions\n\n")
 	wroteArchitecture := false
 	for index := range scan.AcceptedADRs {
@@ -868,6 +976,7 @@ func renderArchitectureDoc(scan projectScan) string {
 func renderDecisionsDoc(scan projectScan) string {
 	var b strings.Builder
 	writeDocHeader(&b, "Project Decisions")
+	writeRepositoryDecisions(&b, scan.Inventory.RepositoryADRs)
 	fmt.Fprintf(&b, "## Durable ADRs\n\n")
 	if len(scan.AcceptedADRs) == 0 {
 		fmt.Fprintf(&b, "No accepted, deprecated, or superseded ADRs detected.\n\n")
@@ -890,6 +999,8 @@ func renderDecisionsDoc(scan projectScan) string {
 func renderConstraintsDoc(scan projectScan) string {
 	var b strings.Builder
 	writeDocHeader(&b, "Project Constraints")
+	writeImportedExcerpts(&b, scan.Inventory.Excerpts, "constraints", "Imported Constraint Sources")
+	writeRepositoryADRConstraints(&b, scan.Inventory.RepositoryADRs)
 	fmt.Fprintf(&b, "## ADR Constraints And Risks\n\n")
 	wroteADR := false
 	for index := range scan.AcceptedADRs {
@@ -917,6 +1028,198 @@ func renderConstraintsDoc(scan projectScan) string {
 	return b.String()
 }
 
+func writeKnowledgeCoverage(b *strings.Builder, summary projectknowledge.Summary) {
+	status := "complete"
+	if summary.UnresolvedFindings > 0 {
+		status = "requires review"
+	}
+	fmt.Fprintf(b, "## Knowledge Coverage\n\n")
+	fmt.Fprintf(b, "- Status: `%s`\n", status)
+	fmt.Fprintf(b, "- Inventory checksum: `%s`\n", summary.Checksum)
+	fmt.Fprintf(b, "- Files detected: %d\n", summary.FilesDetected)
+	fmt.Fprintf(b, "- Repository units detected: %d\n", summary.UnitsDetected)
+	fmt.Fprintf(b, "- Commands detected: %d\n", summary.CommandsDetected)
+	fmt.Fprintf(b, "- Documentation sources detected: %d\n", summary.DocumentationDetected)
+	fmt.Fprintf(b, "- CI automation sources detected: %d\n", summary.AutomationDetected)
+	fmt.Fprintf(b, "- Documentation sections imported: %d\n", summary.SectionsImported)
+	fmt.Fprintf(b, "- Repository ADRs detected: %d\n", summary.RepositoryADRsDetected)
+	fmt.Fprintf(b, "- Repository ADRs imported: %d\n", summary.RepositoryADRsImported)
+	fmt.Fprintf(b, "- Unresolved findings: %d\n\n", summary.UnresolvedFindings)
+}
+
+func writeRepositoryUnits(b *strings.Builder, units []projectknowledge.Unit) {
+	fmt.Fprintf(b, "## Repository Units\n\n")
+	if len(units) == 0 {
+		fmt.Fprintf(b, "No package or service units detected.\n\n")
+		return
+	}
+	for _, unit := range units {
+		if unit.Name == "" {
+			fmt.Fprintf(b, "### `%s` (%s)\n\n", unit.Path, unit.Ecosystem)
+		} else {
+			fmt.Fprintf(b, "### `%s` (%s service `%s`)\n\n", unit.Path, unit.Ecosystem, unit.Name)
+		}
+		fmt.Fprintf(b, "- Manifests: %s\n", inlineList(unit.Manifests))
+		fmt.Fprintf(b, "- Frameworks: %s\n", inlineList(unit.Frameworks))
+		if len(unit.Commands) > 0 {
+			fmt.Fprintf(b, "- Commands:\n")
+			for _, command := range unit.Commands {
+				fmt.Fprintf(b, "  - %s: `%s`\n", command.Kind, command.Command)
+			}
+		}
+		fmt.Fprintf(b, "\n")
+	}
+}
+
+func writeQualifiedCommands(
+	b *strings.Builder,
+	commands []projectknowledge.Command,
+	legacyBuild []string,
+	legacyTest []string,
+) {
+	fmt.Fprintf(b, "## Commands By Working Directory\n\n")
+	if len(commands) == 0 {
+		fallback := append(append([]string{}, legacyBuild...), legacyTest...)
+		if len(fallback) == 0 {
+			fmt.Fprintf(b, "No commands detected.\n\n")
+			return
+		}
+		fmt.Fprintf(b, "### `.`\n\n")
+		for _, command := range fallback {
+			fmt.Fprintf(b, "- `%s`\n", command)
+		}
+		fmt.Fprintf(b, "\n")
+		return
+	}
+	current := ""
+	for _, command := range commands {
+		if command.WorkingDirectory != current {
+			current = command.WorkingDirectory
+			fmt.Fprintf(b, "### `%s`\n\n", current)
+		}
+		fmt.Fprintf(b, "- %s: `%s`\n", command.Kind, command.Command)
+	}
+	fmt.Fprintf(b, "\n")
+}
+
+func writeImportedExcerpts(
+	b *strings.Builder,
+	excerpts []projectknowledge.Excerpt,
+	category string,
+	heading string,
+) {
+	fmt.Fprintf(b, "## %s\n\n", heading)
+	wrote := false
+	for _, excerpt := range excerpts {
+		if excerpt.Category != category {
+			continue
+		}
+		fmt.Fprintf(b, "### %s\n\n", excerpt.Heading)
+		fmt.Fprintf(b, "Source: `%s`\n\n", excerpt.Path)
+		fmt.Fprintf(b, "%s\n\n", excerpt.Content)
+		wrote = true
+	}
+	if !wrote {
+		fmt.Fprintf(b, "No explicitly headed %s sections detected.\n\n", category)
+	}
+}
+
+func writeRepositoryDecisions(b *strings.Builder, adrs []projectknowledge.RepositoryADR) {
+	fmt.Fprintf(b, "## Repository ADRs\n\n")
+	wrote := false
+	for index := range adrs {
+		if !isCanonicalRepositoryADR(adrs[index].Status) {
+			continue
+		}
+		writeRepositoryADR(b, &adrs[index], true)
+		wrote = true
+	}
+	if !wrote {
+		fmt.Fprintf(b, "No accepted, deprecated, or superseded repository ADRs detected.\n\n")
+	}
+	fmt.Fprintf(b, "## Non-Canonical Repository ADRs\n\n")
+	wrote = false
+	for index := range adrs {
+		adr := &adrs[index]
+		if isCanonicalRepositoryADR(adr.Status) {
+			continue
+		}
+		fmt.Fprintf(b, "- `%s`: %s — status `%s`, source `%s`\n", adr.Identity, adr.Title, adr.Status, adr.SourcePath)
+		wrote = true
+	}
+	if !wrote {
+		fmt.Fprintf(b, "No proposed or rejected repository ADRs detected.\n")
+	}
+	fmt.Fprintf(b, "\n")
+}
+
+func writeRepositoryArchitectureADRs(b *strings.Builder, adrs []projectknowledge.RepositoryADR) {
+	fmt.Fprintf(b, "## Repository Architecture ADRs\n\n")
+	wrote := false
+	for index := range adrs {
+		adr := &adrs[index]
+		if !isCanonicalRepositoryADR(adr.Status) ||
+			(adr.Kind != "architecture" && !strings.Contains(strings.ToLower(adr.SourcePath), "architecture")) {
+			continue
+		}
+		writeRepositoryADR(b, adr, false)
+		wrote = true
+	}
+	if !wrote {
+		fmt.Fprintf(b, "No architecture-classified repository ADRs detected.\n\n")
+	}
+}
+
+func writeRepositoryADRConstraints(b *strings.Builder, adrs []projectknowledge.RepositoryADR) {
+	fmt.Fprintf(b, "## Repository ADR Constraints And Risks\n\n")
+	wrote := false
+	for index := range adrs {
+		adr := &adrs[index]
+		if !isCanonicalRepositoryADR(adr.Status) || (adr.Constraints == "" && adr.Risks == "") {
+			continue
+		}
+		fmt.Fprintf(b, "### `%s`: %s\n\n", adr.Identity, adr.Title)
+		fmt.Fprintf(b, "Source: `%s`\n\n", adr.SourcePath)
+		writeMarkdownSubsection(b, "Constraints", adr.Constraints)
+		writeMarkdownSubsection(b, "Risks", adr.Risks)
+		wrote = true
+	}
+	if !wrote {
+		fmt.Fprintf(b, "No repository ADR constraints or risks detected.\n\n")
+	}
+}
+
+func writeRepositoryADR(
+	b *strings.Builder,
+	adr *projectknowledge.RepositoryADR,
+	includeConsequences bool,
+) {
+	fmt.Fprintf(b, "### `%s`: %s\n\n", adr.Identity, adr.Title)
+	fmt.Fprintf(b, "- Status: `%s`\n", adr.Status)
+	if adr.Kind != "" {
+		fmt.Fprintf(b, "- Kind: `%s`\n", adr.Kind)
+	}
+	if adr.Date != "" {
+		fmt.Fprintf(b, "- Date: `%s`\n", adr.Date)
+	}
+	fmt.Fprintf(b, "- Source: `%s`\n", adr.SourcePath)
+	if len(adr.Supersedes) > 0 {
+		fmt.Fprintf(b, "- Supersedes: %s\n", inlineList(adr.Supersedes))
+	}
+	if adr.SupersededBy != "" {
+		fmt.Fprintf(b, "- Superseded by: `%s`\n", adr.SupersededBy)
+	}
+	fmt.Fprintf(b, "\n")
+	writeMarkdownSubsection(b, "Decision", adr.Decision)
+	if includeConsequences {
+		writeMarkdownSubsection(b, "Consequences", adr.Consequences)
+	}
+}
+
+func isCanonicalRepositoryADR(status string) bool {
+	return status == adrStatusAccepted || status == adrStatusDeprecated || status == adrStatusSuperseded
+}
+
 func writePromotedADR(b *strings.Builder, adr *promotedADR, includeConsequences bool) {
 	fmt.Fprintf(b, "### `%s`: %s\n\n", adr.Identity, adr.Title)
 	fmt.Fprintf(b, "- Status: `%s`\n", adr.Status)
@@ -928,7 +1231,7 @@ func writePromotedADR(b *strings.Builder, adr *promotedADR, includeConsequences 
 	}
 	fmt.Fprintf(b, "- Source: `%s`\n", adr.SourcePath)
 	if len(adr.Supersedes) > 0 {
-		fmt.Fprintf(b, "- Supersedes: %s\n", inlineList(adr.Supersedes, "none"))
+		fmt.Fprintf(b, "- Supersedes: %s\n", inlineList(adr.Supersedes))
 	}
 	if adr.SupersededBy != "" {
 		fmt.Fprintf(b, "- Superseded by: `%s`\n", adr.SupersededBy)
@@ -1000,7 +1303,8 @@ func writeWorkflowSummary(b *strings.Builder, scan projectScan) {
 	fmt.Fprintf(b, "## Productize Workflows\n\n")
 	fmt.Fprintf(b, "- Active workflows: %d\n", len(scan.ActiveWorkflows))
 	fmt.Fprintf(b, "- Archived workflows: %d\n", len(scan.ArchivedWorkflows))
-	fmt.Fprintf(b, "- Durable ADRs promoted: %d\n", len(scan.AcceptedADRs))
+	fmt.Fprintf(b, "- Productize workflow ADRs promoted: %d\n", len(scan.AcceptedADRs))
+	fmt.Fprintf(b, "- Repository ADRs imported: %d\n", scan.Inventory.Summary.RepositoryADRsImported)
 	fmt.Fprintf(b, "- Workflow memory items promoted: %d\n\n", countPromotedMemoryItems(scan.WorkflowMemories))
 }
 
@@ -1123,19 +1427,137 @@ func checksumProjectDocs(docs []generatedProjectDoc) string {
 	return fmt.Sprintf("%x", sum)
 }
 
-func pathExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
+func truncateProjectKnowledgeMarkdown(value string, maxBytes int) (string, bool) {
+	if maxBytes <= 0 || len(value) <= maxBytes {
+		return value, false
+	}
+	const note = "\n\n[Truncated by Productize]"
+	if maxBytes <= len(note) {
+		return truncateProjectKnowledgeUTF8(value, maxBytes), true
+	}
+	prefix := truncateProjectKnowledgeUTF8(value, maxBytes-len(note)-4)
+	if boundary := strings.LastIndexByte(prefix, '\n'); boundary > 0 {
+		prefix = prefix[:boundary]
+	}
+	fence := openProjectKnowledgeMarkdownFence(prefix)
+	suffix := note
+	if fence != "" {
+		suffix = "\n" + fence + note
+	}
+	for len(prefix)+len(suffix) > maxBytes && prefix != "" {
+		prefix = truncateProjectKnowledgeUTF8(prefix, len(prefix)-1)
+	}
+	return strings.TrimSpace(prefix) + suffix, true
 }
 
-func regularFileExists(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
+func truncateProjectKnowledgeUTF8(value string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(value) <= maxBytes {
+		return value
+	}
+	end := maxBytes
+	for end > 0 && !utf8.ValidString(value[:end]) {
+		end--
+	}
+	return value[:end]
 }
 
-func inlineList(values []string, empty string) string {
+func openProjectKnowledgeMarkdownFence(content string) string {
+	open := ""
+	for _, line := range strings.Split(content, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "```") && !strings.HasPrefix(trimmed, "~~~") {
+			continue
+		}
+		delimiter := trimmed[:3]
+		switch open {
+		case "":
+			open = delimiter
+		case delimiter:
+			open = ""
+		}
+	}
+	return open
+}
+
+func enforceProjectDocumentLimits(
+	docs []generatedProjectDoc,
+	maxBytes int,
+) ([]generatedProjectDoc, []projectknowledge.Diagnostic) {
+	if maxBytes <= 0 {
+		maxBytes = projectknowledge.DefaultMaxDocumentBytes
+	}
+	result := make([]generatedProjectDoc, len(docs))
+	copy(result, docs)
+	var diagnostics []projectknowledge.Diagnostic
+	for index := range result {
+		if len(result[index].Content) <= maxBytes {
+			continue
+		}
+		diagnostics = append(diagnostics, projectknowledge.Diagnostic{
+			Code:     "generated_document_truncated",
+			Severity: projectknowledge.SeverityWarning,
+			Path: filepath.ToSlash(filepath.Join(
+				model.WorkflowRootDirName,
+				model.WorkflowProjectDirName,
+				result[index].Name,
+			)),
+			Message: fmt.Sprintf(
+				"Generated document %s exceeded the %d-byte limit and was truncated.",
+				result[index].Name,
+				maxBytes,
+			),
+			Remediation: "Reduce imported source sections or add project knowledge exclusions.",
+		})
+		result[index].Content, _ = truncateProjectKnowledgeMarkdown(result[index].Content, maxBytes)
+	}
+	return result, diagnostics
+}
+
+func adoptionInventorySummary(summary projectknowledge.Summary) model.ProjectInventorySummary {
+	return model.ProjectInventorySummary{
+		Checksum:               summary.Checksum,
+		EntriesScanned:         summary.EntriesScanned,
+		FilesDetected:          summary.FilesDetected,
+		UnitsDetected:          summary.UnitsDetected,
+		CommandsDetected:       summary.CommandsDetected,
+		DocumentationDetected:  summary.DocumentationDetected,
+		AutomationDetected:     summary.AutomationDetected,
+		SectionsImported:       summary.SectionsImported,
+		RepositoryADRsDetected: summary.RepositoryADRsDetected,
+		RepositoryADRsImported: summary.RepositoryADRsImported,
+		UnresolvedFindings:     summary.UnresolvedFindings,
+	}
+}
+
+func adoptionDiagnostics(diagnostics []projectknowledge.Diagnostic) []model.ProjectKnowledgeDiagnostic {
+	result := make([]model.ProjectKnowledgeDiagnostic, 0, len(diagnostics))
+	for _, diagnostic := range diagnostics {
+		result = append(result, model.ProjectKnowledgeDiagnostic{
+			Code:        diagnostic.Code,
+			Severity:    string(diagnostic.Severity),
+			Path:        diagnostic.Path,
+			Message:     diagnostic.Message,
+			Remediation: diagnostic.Remediation,
+		})
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].Path != result[j].Path {
+			return result[i].Path < result[j].Path
+		}
+		if result[i].Code != result[j].Code {
+			return result[i].Code < result[j].Code
+		}
+		return result[i].Message < result[j].Message
+	})
+	return result
+}
+
+func inlineList(values []string) string {
 	if len(values) == 0 {
-		return empty
+		return "none"
 	}
 	quoted := make([]string, 0, len(values))
 	for _, value := range values {

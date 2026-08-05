@@ -3,7 +3,7 @@
 Productize turns AI-assisted development into a repeatable pipeline. Each stage produces a versioned artifact under `.productize/tasks/<slug>/`, so the process is reviewable, resumable, and reproducible.
 
 ```
-init existing ─▶ idea ─▶ create-prd ─▶ create-techspec ─▶ create-tasks ─▶ tasks run ─▶ reviews fetch/fix/watch ─▶ archive
+onboard existing ─▶ idea ─▶ create-prd ─▶ create-techspec ─▶ create-tasks ─▶ tasks run ─▶ reviews fetch/fix/watch ─▶ archive
                           └────────── inside your AI agent ──────────┘    └──────────── productize CLI + daemon ────────────┘
 ```
 
@@ -14,15 +14,21 @@ The split matters:
 
 ---
 
-## 0. Adopt an existing project
+## 0. Onboard an existing project
 
-For mature repositories, start by generating durable project knowledge:
+For an existing repository, start with the complete integration workflow:
 
 ```bash
-productize init existing
+productize onboard existing --agent codex
 ```
 
-This scans repository facts without invoking an AI model and writes:
+This finds the project root, inventories existing packages and documentation,
+generates project knowledge, installs Productize for the selected agent, and
+registers the workspace. It is deterministic and does not invoke an AI model.
+Use `--dry-run` to preview the complete operation without writing files,
+installing assets, or starting the daemon.
+
+The knowledge step writes:
 
 ```
 .productize/project/
@@ -42,7 +48,8 @@ and task-execution workflows read all five canonical files when present, plus
 to understand feasibility and constraints, not to leak implementation details
 into business artifacts.
 
-`productize init existing` explicitly refreshes these read models. A successful
+`productize init existing` remains available as the lower-level knowledge-only
+refresh command. A successful
 `productize sync` also refreshes them after cataloging on-disk workflow artifacts,
 and `productize archive` refreshes them after moving the workflow so durable ADRs
 and shared memory survive archival. Use `--dry-run` to preview adoption output;
@@ -51,17 +58,18 @@ Productize ownership.
 
 ---
 
-## 1. Install the skills
+## Alternative for new repositories: install skills manually
 
 ```bash
 productize setup
 ```
 
-This puts the lifecycle skills into your agent. You only do it once per project (or `--global` once per machine).
+This lower-level command is useful for new repositories or when setup must be
+managed separately. `onboard existing` already performs project-scoped setup.
 
 ---
 
-## 2. PRD — `create-prd`
+## 1. PRD — `create-prd`
 
 Invoke `create-prd` in your agent with a feature name (and optionally an idea file). The skill drives codebase + web research, asks you clarifying questions, and explores multiple product approaches before writing:
 
@@ -71,7 +79,7 @@ Invoke `create-prd` in your agent with a feature name (and optionally an idea fi
 └── adrs/            # architecture/decision records captured along the way
 ```
 
-## 3. Tech spec — `create-techspec`
+## 2. Tech spec — `create-techspec`
 
 `create-techspec` reads the PRD and produces the technical design:
 
@@ -79,7 +87,7 @@ Invoke `create-prd` in your agent with a feature name (and optionally an idea fi
 .productize/tasks/<slug>/_techspec.md
 ```
 
-## 4. Task breakdown — `create-tasks`
+## 3. Task breakdown — `create-tasks`
 
 `create-tasks` decomposes the tech spec into an ordered, metadata-rich task list:
 
@@ -97,7 +105,7 @@ productize tasks validate
 
 ---
 
-## 5. Execute — `productize tasks run`
+## 4. Execute — `productize tasks run`
 
 ```bash
 productize tasks run <slug>
@@ -111,7 +119,7 @@ The daemon executes each task by driving your chosen agent over ACP. Useful flag
 
 ---
 
-## 6. Review & remediate — `productize reviews`
+## 5. Review & remediate — `productize reviews`
 
 Once you open a PR and a reviewer (human or a bot like CodeRabbit) leaves feedback:
 
@@ -133,7 +141,7 @@ productize reviews watch <slug> --until-clean --auto-push
 
 ---
 
-## 7. Archive
+## 6. Archive
 
 When a workflow is fully complete:
 

@@ -156,13 +156,48 @@ func transportProjectKnowledgeRefreshResult(
 	}
 
 	return &apicore.ProjectKnowledgeRefreshResult{
-		Updated:        append([]string{}, result.Updated...),
-		Unchanged:      append([]string{}, result.Unchanged...),
-		Skipped:        append([]string{}, result.Skipped...),
-		Warnings:       append([]string{}, result.Warnings...),
-		SourceChecksum: result.SourceChecksum,
-		Degraded:       result.Degraded,
+		Updated:                append([]string{}, result.Updated...),
+		Unchanged:              append([]string{}, result.Unchanged...),
+		Skipped:                append([]string{}, result.Skipped...),
+		Warnings:               append([]string{}, result.Warnings...),
+		SourceChecksum:         result.SourceChecksum,
+		Degraded:               result.Degraded,
+		Inventory:              transportProjectInventorySummary(result.Inventory),
+		Diagnostics:            transportProjectKnowledgeDiagnostics(result.Diagnostics),
+		ImportedRepositoryADRs: result.ImportedRepositoryADRs,
 	}
+}
+
+func transportProjectInventorySummary(result model.ProjectInventorySummary) apicore.ProjectInventorySummary {
+	return apicore.ProjectInventorySummary{
+		Checksum:               result.Checksum,
+		EntriesScanned:         result.EntriesScanned,
+		FilesDetected:          result.FilesDetected,
+		UnitsDetected:          result.UnitsDetected,
+		CommandsDetected:       result.CommandsDetected,
+		DocumentationDetected:  result.DocumentationDetected,
+		AutomationDetected:     result.AutomationDetected,
+		SectionsImported:       result.SectionsImported,
+		RepositoryADRsDetected: result.RepositoryADRsDetected,
+		RepositoryADRsImported: result.RepositoryADRsImported,
+		UnresolvedFindings:     result.UnresolvedFindings,
+	}
+}
+
+func transportProjectKnowledgeDiagnostics(
+	diagnostics []model.ProjectKnowledgeDiagnostic,
+) []apicore.ProjectKnowledgeDiagnostic {
+	result := make([]apicore.ProjectKnowledgeDiagnostic, 0, len(diagnostics))
+	for _, diagnostic := range diagnostics {
+		result = append(result, apicore.ProjectKnowledgeDiagnostic{
+			Code:        diagnostic.Code,
+			Severity:    diagnostic.Severity,
+			Path:        diagnostic.Path,
+			Message:     diagnostic.Message,
+			Remediation: diagnostic.Remediation,
+		})
+	}
+	return result
 }
 
 func transportWorkflowOverview(payload WorkflowOverviewPayload) apicore.WorkflowOverviewPayload {

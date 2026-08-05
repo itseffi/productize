@@ -12,14 +12,15 @@ type Context struct {
 }
 
 type ProjectConfig struct {
-	Defaults     DefaultsConfig     `toml:"defaults"`
-	Tasks        TasksConfig        `toml:"tasks"`
-	FixReviews   FixReviewsConfig   `toml:"fix_reviews"`
-	FetchReviews FetchReviewsConfig `toml:"fetch_reviews"`
-	WatchReviews WatchReviewsConfig `toml:"watch_reviews"`
-	Exec         ExecConfig         `toml:"exec"`
-	Runs         RunsConfig         `toml:"runs"`
-	Sound        SoundConfig        `toml:"sound"`
+	Defaults         DefaultsConfig         `toml:"defaults"`
+	Tasks            TasksConfig            `toml:"tasks"`
+	FixReviews       FixReviewsConfig       `toml:"fix_reviews"`
+	FetchReviews     FetchReviewsConfig     `toml:"fetch_reviews"`
+	WatchReviews     WatchReviewsConfig     `toml:"watch_reviews"`
+	Exec             ExecConfig             `toml:"exec"`
+	Runs             RunsConfig             `toml:"runs"`
+	Sound            SoundConfig            `toml:"sound"`
+	ProjectKnowledge ProjectKnowledgeConfig `toml:"project_knowledge"`
 }
 
 type RuntimeOverrides struct {
@@ -91,4 +92,13 @@ type SoundConfig struct {
 	Enabled     *bool   `toml:"enabled"`
 	OnCompleted *string `toml:"on_completed"`
 	OnFailed    *string `toml:"on_failed"`
+}
+
+// ProjectKnowledgeConfig controls deterministic existing-repository scans.
+type ProjectKnowledgeConfig struct {
+	Exclude          *[]string `toml:"exclude"`
+	MaxEntries       *int      `toml:"max_entries"`
+	MaxSourceBytes   *int64    `toml:"max_source_bytes"`
+	MaxSectionBytes  *int      `toml:"max_section_bytes"`
+	MaxDocumentBytes *int      `toml:"max_document_bytes"`
 }

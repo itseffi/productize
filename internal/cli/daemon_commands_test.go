@@ -1920,6 +1920,19 @@ func TestSyncCommandUsesDaemonBackedRequestAndJSONOutput(t *testing.T) {
 				Warnings:       []string{"architecture.md is protected"},
 				SourceChecksum: "sync-checksum",
 				Degraded:       true,
+				Inventory: apicore.ProjectInventorySummary{
+					Checksum:               "sync-inventory",
+					EntriesScanned:         50,
+					AutomationDetected:     8,
+					RepositoryADRsImported: 2,
+				},
+				Diagnostics: []apicore.ProjectKnowledgeDiagnostic{{
+					Code:     "manifest_malformed",
+					Severity: "warning",
+					Path:     "apps/bad/package.json",
+					Message:  "invalid package manifest",
+				}},
+				ImportedRepositoryADRs: 2,
 			},
 		},
 	}
@@ -1951,6 +1964,13 @@ func TestSyncCommandUsesDaemonBackedRequestAndJSONOutput(t *testing.T) {
 	}
 	if payload.ProjectKnowledge == nil || !payload.ProjectKnowledge.Degraded ||
 		payload.ProjectKnowledge.SourceChecksum != "sync-checksum" ||
+		payload.ProjectKnowledge.Inventory.Checksum != "sync-inventory" ||
+		payload.ProjectKnowledge.Inventory.EntriesScanned != 50 ||
+		payload.ProjectKnowledge.Inventory.AutomationDetected != 8 ||
+		payload.ProjectKnowledge.Inventory.RepositoryADRsImported != 2 ||
+		len(payload.ProjectKnowledge.Diagnostics) != 1 ||
+		payload.ProjectKnowledge.Diagnostics[0].Code != "manifest_malformed" ||
+		payload.ProjectKnowledge.ImportedRepositoryADRs != 2 ||
 		len(payload.ProjectKnowledge.Updated) != 1 || len(payload.ProjectKnowledge.Skipped) != 1 ||
 		len(payload.ProjectKnowledge.Warnings) != 1 {
 		t.Fatalf("unexpected sync project knowledge payload: %#v", payload.ProjectKnowledge)
@@ -2131,6 +2151,19 @@ func TestArchiveCommandWorkspaceWideAggregatesProjectKnowledgeDeterministically(
 					Skipped:        []string{},
 					Warnings:       []string{"protected conventions.md"},
 					SourceChecksum: "checksum-alpha",
+					Inventory: apicore.ProjectInventorySummary{
+						Checksum:           "inventory-alpha",
+						EntriesScanned:     100,
+						AutomationDetected: 9,
+					},
+					Diagnostics: []apicore.ProjectKnowledgeDiagnostic{{
+						Code:        "zeta",
+						Severity:    "warning",
+						Path:        "docs/zeta.md",
+						Message:     "zeta finding",
+						Remediation: "Fix zeta.",
+					}},
+					ImportedRepositoryADRs: 1,
 				},
 			},
 			"beta": {
@@ -2142,6 +2175,28 @@ func TestArchiveCommandWorkspaceWideAggregatesProjectKnowledgeDeterministically(
 					Warnings:       []string{"protected conventions.md", "refresh degraded"},
 					SourceChecksum: "checksum-beta",
 					Degraded:       true,
+					Inventory: apicore.ProjectInventorySummary{
+						Checksum:               "inventory-beta",
+						EntriesScanned:         120,
+						AutomationDetected:     10,
+						RepositoryADRsImported: 3,
+					},
+					Diagnostics: []apicore.ProjectKnowledgeDiagnostic{
+						{
+							Code:     "alpha",
+							Severity: "warning",
+							Path:     "docs/alpha.md",
+							Message:  "alpha finding",
+						},
+						{
+							Code:        "zeta",
+							Severity:    "warning",
+							Path:        "docs/zeta.md",
+							Message:     "zeta finding",
+							Remediation: "Fix zeta.",
+						},
+					},
+					ImportedRepositoryADRs: 3,
 				},
 			},
 		},
@@ -2178,6 +2233,30 @@ func TestArchiveCommandWorkspaceWideAggregatesProjectKnowledgeDeterministically(
 			"archive project knowledge status = %#v, want final checksum and degraded state",
 			payload.ProjectKnowledge,
 		)
+	}
+	if payload.ProjectKnowledge.Inventory.Checksum != "inventory-beta" ||
+		payload.ProjectKnowledge.Inventory.EntriesScanned != 120 ||
+		payload.ProjectKnowledge.Inventory.AutomationDetected != 10 ||
+		payload.ProjectKnowledge.Inventory.RepositoryADRsImported != 3 ||
+		payload.ProjectKnowledge.ImportedRepositoryADRs != 3 {
+		t.Fatalf("archive project knowledge inventory = %#v, want final refresh", payload.ProjectKnowledge)
+	}
+	if got, want := payload.ProjectKnowledge.Diagnostics, []model.ProjectKnowledgeDiagnostic{
+		{
+			Code:     "alpha",
+			Severity: "warning",
+			Path:     "docs/alpha.md",
+			Message:  "alpha finding",
+		},
+		{
+			Code:        "zeta",
+			Severity:    "warning",
+			Path:        "docs/zeta.md",
+			Message:     "zeta finding",
+			Remediation: "Fix zeta.",
+		},
+	}; !slices.Equal(got, want) {
+		t.Fatalf("archive project knowledge diagnostics = %#v, want %#v", got, want)
 	}
 }
 

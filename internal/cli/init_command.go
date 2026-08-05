@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"path/filepath"
 
 	core "github.com/itseffi/productize/internal/core"
 	"github.com/itseffi/productize/internal/core/workspace"
@@ -14,6 +13,7 @@ import (
 type initExistingCommandState struct {
 	dryRun       bool
 	force        bool
+	excludes     []string
 	outputFormat string
 	adoptFn      func(context.Context, core.ProjectAdoptionConfig) (*core.ProjectAdoptionResult, error)
 }
@@ -48,6 +48,7 @@ under .productize/project. The command is deterministic and does not invoke an A
 	}
 	cmd.Flags().BoolVar(&state.dryRun, "dry-run", false, "Preview generated project knowledge without writing files")
 	cmd.Flags().BoolVar(&state.force, "force", false, "Overwrite existing unmarked project knowledge files")
+	cmd.Flags().StringSliceVar(&state.excludes, "exclude", nil, "Exclude a repository path pattern (repeatable)")
 	cmd.Flags().StringVar(&state.outputFormat, "format", operatorOutputFormatText, "Output format: text or json")
 	return cmd
 }
@@ -61,7 +62,7 @@ func (s *initExistingCommandState) run(cmd *cobra.Command, args []string) error 
 		return withExitCode(1, err)
 	}
 
-	root, err := resolveInitExistingRoot(ctx, args)
+	rootResolution, err := resolveInitExistingRoot(ctx, args)
 	if err != nil {
 		return withExitCode(2, err)
 	}
@@ -71,46 +72,59 @@ func (s *initExistingCommandState) run(cmd *cobra.Command, args []string) error 
 		adoptFn = core.AdoptExistingProject
 	}
 	result, err := adoptFn(ctx, core.ProjectAdoptionConfig{
-		WorkspaceRoot: root,
+		WorkspaceRoot: rootResolution.Root,
+		Excludes:      append([]string(nil), s.excludes...),
 		DryRun:        s.dryRun,
 		Force:         s.force,
 	})
 	if err != nil {
 		return withExitCode(1, err)
 	}
-	return writeInitExistingOutput(cmd, format, s.dryRun, result)
+	return writeInitExistingOutput(cmd, format, s.dryRun, rootResolution, result)
 }
 
-func resolveInitExistingRoot(ctx context.Context, args []string) (string, error) {
+func resolveInitExistingRoot(ctx context.Context, args []string) (workspace.ProjectRootResolution, error) {
+	explicitPath := ""
 	if len(args) > 0 {
-		root, err := filepath.Abs(args[0])
-		if err != nil {
-			return "", fmt.Errorf("resolve project path: %w", err)
-		}
-		return root, nil
+		explicitPath = args[0]
 	}
-	root, err := workspace.Discover(ctx, "")
+	resolution, err := workspace.ResolveProjectRoot(ctx, explicitPath)
 	if err != nil {
-		return "", fmt.Errorf("discover workspace root: %w", err)
+		return workspace.ProjectRootResolution{}, fmt.Errorf("resolve project root: %w", err)
 	}
-	return root, nil
+	return resolution, nil
 }
 
 func writeInitExistingOutput(
 	cmd *cobra.Command,
 	format string,
 	dryRun bool,
+	rootResolution workspace.ProjectRootResolution,
 	result *core.ProjectAdoptionResult,
 ) error {
 	if result == nil {
 		return nil
 	}
 	if format == operatorOutputFormatJSON {
-		return writeOperatorJSON(cmd.OutOrStdout(), result)
+		return writeOperatorJSON(cmd.OutOrStdout(), struct {
+			*core.ProjectAdoptionResult
+			RootResolution workspace.ProjectRootResolution `json:"root_resolution"`
+		}{
+			ProjectAdoptionResult: result,
+			RootResolution:        rootResolution,
+		})
 	}
 
 	out := cmd.OutOrStdout()
 	if _, err := fmt.Fprintf(out, "Project root: %s\n", result.WorkspaceRoot); err != nil {
+		return fmt.Errorf("write project adoption output: %w", err)
+	}
+	if _, err := fmt.Fprintf(
+		out,
+		"Root resolution: %s (%s)\n",
+		rootResolution.Reason,
+		rootResolution.Marker,
+	); err != nil {
 		return fmt.Errorf("write project adoption output: %w", err)
 	}
 	if _, err := fmt.Fprintf(out, "Project knowledge: %s\n", result.ProjectDir); err != nil {

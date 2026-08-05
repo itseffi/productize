@@ -12,7 +12,8 @@ next safe Productize workflow action.
 
 Always inspect existing context before recommending a route:
 
-1. Read `.productize/project/context.md` when it exists.
+1. Read `.productize/project/context.md` when it exists, including its generated
+   Knowledge Coverage section and unresolved findings.
 2. Read `.productize/project/conventions.md` when it exists.
 3. Read `.productize/project/architecture.md` when it exists.
 4. Read `.productize/project/decisions.md` when it exists.
@@ -27,8 +28,9 @@ Always inspect existing context before recommending a route:
 
 For `/productize build <request>` or `build <request>`:
 
-- If `.productize/project/context.md` is missing, route first to
-  `productize init existing`.
+- If `.productize/project/context.md` is missing, degraded, stale, or reports
+  unresolved Knowledge Coverage findings, route first to
+  `productize onboard existing`.
 - If project context exists but PRD, TechSpec, or task files are missing, route
   through `/create-prd`, `/create-techspec`, then `/create-tasks`.
 - If task files exist, route to `productize tasks run <workflow>`.

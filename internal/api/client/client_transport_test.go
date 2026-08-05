@@ -377,6 +377,19 @@ func TestClientOperatorRequestsUseCanonicalContract(t *testing.T) {
 							Warnings:       []string{"project knowledge refresh failed"},
 							SourceChecksum: "archive-checksum",
 							Degraded:       true,
+							Inventory: contract.ProjectInventorySummary{
+								Checksum:               "archive-inventory",
+								EntriesScanned:         30,
+								AutomationDetected:     6,
+								RepositoryADRsImported: 2,
+							},
+							Diagnostics: []contract.ProjectKnowledgeDiagnostic{{
+								Code:     "repository_adr_reference_unresolved",
+								Severity: "warning",
+								Path:     "docs/adr/ADR-002.md",
+								Message:  "referenced ADR was not found",
+							}},
+							ImportedRepositoryADRs: 2,
 						},
 					}), nil
 				case http.MethodPost + " /api/sync":
@@ -399,6 +412,13 @@ func TestClientOperatorRequestsUseCanonicalContract(t *testing.T) {
 							Skipped:        []string{},
 							Warnings:       []string{},
 							SourceChecksum: "sync-checksum",
+							Inventory: contract.ProjectInventorySummary{
+								Checksum:           "sync-inventory",
+								EntriesScanned:     31,
+								AutomationDetected: 7,
+							},
+							Diagnostics:            []contract.ProjectKnowledgeDiagnostic{},
+							ImportedRepositoryADRs: 3,
 						},
 					}), nil
 				default:
@@ -488,6 +508,12 @@ func TestClientOperatorRequestsUseCanonicalContract(t *testing.T) {
 	}
 	if archiveResult.ProjectKnowledge == nil || !archiveResult.ProjectKnowledge.Degraded ||
 		archiveResult.ProjectKnowledge.SourceChecksum != "archive-checksum" ||
+		archiveResult.ProjectKnowledge.Inventory.Checksum != "archive-inventory" ||
+		archiveResult.ProjectKnowledge.Inventory.EntriesScanned != 30 ||
+		archiveResult.ProjectKnowledge.Inventory.AutomationDetected != 6 ||
+		len(archiveResult.ProjectKnowledge.Diagnostics) != 1 ||
+		archiveResult.ProjectKnowledge.Diagnostics[0].Code != "repository_adr_reference_unresolved" ||
+		archiveResult.ProjectKnowledge.ImportedRepositoryADRs != 2 ||
 		len(archiveResult.ProjectKnowledge.Updated) != 1 || len(archiveResult.ProjectKnowledge.Warnings) != 1 {
 		t.Fatalf("ArchiveTaskWorkflow().ProjectKnowledge = %#v, want lossless result", archiveResult.ProjectKnowledge)
 	}
@@ -504,6 +530,11 @@ func TestClientOperatorRequestsUseCanonicalContract(t *testing.T) {
 	}
 	if syncResult.ProjectKnowledge == nil || syncResult.ProjectKnowledge.Degraded ||
 		syncResult.ProjectKnowledge.SourceChecksum != "sync-checksum" ||
+		syncResult.ProjectKnowledge.Inventory.Checksum != "sync-inventory" ||
+		syncResult.ProjectKnowledge.Inventory.EntriesScanned != 31 ||
+		syncResult.ProjectKnowledge.Inventory.AutomationDetected != 7 ||
+		len(syncResult.ProjectKnowledge.Diagnostics) != 0 ||
+		syncResult.ProjectKnowledge.ImportedRepositoryADRs != 3 ||
 		len(syncResult.ProjectKnowledge.Unchanged) != 1 {
 		t.Fatalf("SyncWorkflow().ProjectKnowledge = %#v, want lossless result", syncResult.ProjectKnowledge)
 	}

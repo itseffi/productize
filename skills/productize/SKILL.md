@@ -88,7 +88,7 @@ Use the smallest entry point that owns the cadence:
   knowledge and workflow artifacts, choose the next lifecycle route, and return
   a concrete route plan with approval/edit options. Tactical skills are internal
   implementation details behind this route.
-- `/productize adopt`: existing repository adoption. Run `productize init existing`, read generated `.productize/project/` context, then recommend the next workflow route.
+- `/productize adopt`: existing repository onboarding. Run `productize onboard existing`, review generated `.productize/project/` coverage, then recommend the next workflow route. Use `productize init existing` only for an intentional knowledge-only refresh without setup or workspace registration.
 - `/productize-0-1`: new bet or new capability; closes at ship gate, pivot, pause, or kill.
 - `/productize-operate`: production deploy; continuous operating loop that does not close.
 - `/productize-grow`: stable product with activation evidence; closes when the growth target is hit or the strategy pivots.
@@ -154,7 +154,7 @@ Use the smallest entry point that owns the cadence:
      `.productize/tasks/` for existing PRD, TechSpec, task, and review artifacts.
      Return the required route-plan contract below and ask whether to approve or
      edit the route before mutating files or running agents.
-   - If the user asks to adopt, onboard, or initialize Productize for an existing repository, route to `/productize adopt`: run `productize init existing`, read `.productize/project/context.md`, `.productize/project/conventions.md`, `.productize/project/architecture.md`, `.productize/project/decisions.md`, and `.productize/project/constraints.md`, plus `.productize/project/manual.md` when present, then recommend the next workflow route.
+   - If the user asks to adopt, onboard, or initialize Productize for an existing repository, route to `/productize adopt`: run `productize onboard existing`, inspect the Knowledge Coverage section, read `.productize/project/context.md`, `.productize/project/conventions.md`, `.productize/project/architecture.md`, `.productize/project/decisions.md`, and `.productize/project/constraints.md`, plus `.productize/project/manual.md` when present, then recommend the next workflow route.
 2. Route to the narrowest Productize skill that can produce the artifact or build
    step. If the request spans stages, sequence the skills and explain the order.
 3. Use existing context first: attached docs, repo files, meeting notes, research,
@@ -213,8 +213,8 @@ Approval needed:
 
 Route rules for `/productize build <request>`:
 
-- If `.productize/project/context.md` is missing, make `productize init existing`
-  the first route step.
+- If `.productize/project/context.md` is missing, degraded, or reports unresolved
+  Knowledge Coverage findings, make `productize onboard existing` the first route step.
 - If project context exists but PRD, TechSpec, or tasks are missing, route through
   `/create-prd`, `/create-techspec`, and `/create-tasks` in that order.
 - If task files exist, route to `productize tasks run <workflow>`.

@@ -547,6 +547,7 @@ func TestREADMEDocumentationMatchesCurrentContract(t *testing.T) {
 		"# Productize",
 		"npm install -g @productize/cli",
 		"productize setup --agent claude --agent codex --yes",
+		"productize onboard existing",
 		"productize init existing",
 		".productize/project/",
 		"context.md",
@@ -642,6 +643,7 @@ func TestDaemonDocsUseCurrentCommandSurface(t *testing.T) {
 	}
 	readmeContent := string(readme)
 	requiredREADME := []string{
+		"productize onboard existing",
 		"productize init existing",
 		"productize tasks run <slug>",
 		"productize reviews fetch <slug> --pr 123",

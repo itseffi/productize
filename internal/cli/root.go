@@ -56,14 +56,15 @@ func NewRootCommand() *cobra.Command {
 func newRootCommandWithDefaults(dispatcher func() *kernel.Dispatcher, defaults commandStateDefaults) *cobra.Command {
 	root := &cobra.Command{
 		Use:          "productize",
-		Short:        "Run AI review remediation and PRD task workflows",
+		Short:        "Onboard repositories and run AI-assisted product workflows",
 		SilenceUsage: true,
-		Long: `Productize manages review rounds and PRD execution workflows.
+		Long: `Productize integrates existing repositories and manages PRD, task, and review workflows.
 
 Defaults can be stored in ~/.productize/config.toml and overridden per workspace in
 .productize/config.toml. Explicit CLI flags always override values loaded from config files.
 
 Use explicit workflow subcommands:
+  productize onboard       Integrate Productize into an existing repository
   productize init          Initialize Productize project context
   productize setup         Install bundled public skills for supported agents
   productize agents        Discover and inspect reusable agents
@@ -84,6 +85,7 @@ Use explicit workflow subcommands:
 	}
 
 	root.AddCommand(
+		newOnboardCommand(),
 		newInitCommand(),
 		newSetupCommand(nil),
 		newAgentsCommand(),
