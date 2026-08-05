@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
@@ -79,7 +78,8 @@ func newRunsPurgeCommand() *cobra.Command {
 		Short:        "Delete terminal run artifacts according to configured retention",
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx := context.Background()
+			ctx, stop := signalCommandContext(cmd)
+			defer stop()
 
 			settings, _, err := daemon.LoadRunLifecycleSettings(ctx)
 			if err != nil {
