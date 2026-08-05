@@ -164,6 +164,7 @@ func buildProjectKnowledgeSection(taskAbsPath string) string {
 	}{
 		{label: "Project context", path: model.ProjectContextPathForWorkspace(workspaceRoot)},
 		{label: "Project conventions", path: model.ProjectConventionsPathForWorkspace(workspaceRoot)},
+		{label: "Project architecture", path: model.ProjectArchitecturePathForWorkspace(workspaceRoot)},
 		{label: "Project decisions", path: model.ProjectDecisionsPathForWorkspace(workspaceRoot)},
 	}
 

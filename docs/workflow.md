@@ -133,6 +133,8 @@ productize archive
 
 Completed workflows move to `.productize/tasks/_archived/<timestamp>-<id>-<slug>`, keeping your active task list clean. Use `productize sync` first if you want the global DB reconciled with on-disk artifacts.
 
+Archiving also refreshes project knowledge under `.productize/project/`, folding every accepted ADR and workflow memory file — active and archived — into `decisions.md`, `architecture.md`, `context.md`, and `conventions.md`. Later workflows read those documents as durable context, so decisions made in one PRD carry forward into the next. Only documents carrying the `productize:project-knowledge` marker are rewritten; anything you hand-author is left alone and reported as a warning.
+
 ---
 
 ## Resuming & inspecting

@@ -97,4 +97,7 @@ type ArchiveResult struct {
 	ArchivedPaths        []string          `json:"archived_paths,omitempty"`
 	SkippedPaths         []string          `json:"skipped_paths,omitempty"`
 	SkippedReasons       map[string]string `json:"skipped_reasons,omitempty"`
+
+	ProjectKnowledgeUpdated  []string `json:"project_knowledge_updated,omitempty"`
+	ProjectKnowledgeWarnings []string `json:"project_knowledge_warnings,omitempty"`
 }
