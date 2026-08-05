@@ -32,10 +32,6 @@ func ProjectBaseDirForWorkspace(workspaceRoot string) string {
 	return filepath.Join(ProductizeDir(workspaceRoot), WorkflowProjectDirName)
 }
 
-func ProjectInventoryPathForWorkspace(workspaceRoot string) string {
-	return filepath.Join(ProjectBaseDirForWorkspace(workspaceRoot), ProjectInventoryFileName)
-}
-
 func ProjectContextPathForWorkspace(workspaceRoot string) string {
 	return filepath.Join(ProjectBaseDirForWorkspace(workspaceRoot), ProjectContextFileName)
 }

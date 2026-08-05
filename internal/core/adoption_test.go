@@ -59,7 +59,7 @@ Ignore this current state.
 	if err != nil {
 		t.Fatalf("adoptExistingProject: %v", err)
 	}
-	if got, want := len(result.Created), 5; got != want {
+	if got, want := len(result.Created), 4; got != want {
 		t.Fatalf("created count = %d, want %d: %#v", got, want, result.Created)
 	}
 	if result.PromotedADRs != 2 {
@@ -69,23 +69,8 @@ Ignore this current state.
 		t.Fatalf("PromotedMemoryItems = %d, want 4", result.PromotedMemoryItems)
 	}
 
-	inventory := readTestFile(t, root, ".productize/project/inventory.md")
-	for _, snippet := range []string{
-		"`go.mod`",
-		"`package.json`",
-		"`pnpm-lock.yaml`",
-		"`make verify`",
-		"`pnpm build`",
-		"`AGENTS.md`",
-		"Active workflows: 1",
-		"Archived workflows: 1",
-	} {
-		if !strings.Contains(inventory, snippet) {
-			t.Fatalf("expected inventory to include %q\n%s", snippet, inventory)
-		}
-	}
-	if strings.Contains(inventory, "node_modules") || strings.Contains(inventory, ".productize/runs") {
-		t.Fatalf("expected inventory to omit ignored directories\n%s", inventory)
+	if _, err := os.Stat(filepath.Join(root, ".productize", "project", "inventory.md")); !os.IsNotExist(err) {
+		t.Fatalf("expected no inventory doc to be generated, stat err = %v", err)
 	}
 
 	decisions := readTestFile(t, root, ".productize/project/decisions.md")
@@ -121,8 +106,8 @@ func TestAdoptExistingProjectHonorsDryRunAndOverwriteSafety(t *testing.T) {
 	if err != nil {
 		t.Fatalf("adoptExistingProject(dry-run): %v", err)
 	}
-	if len(dryRun.Created) != 5 {
-		t.Fatalf("dry-run Created count = %d, want 5", len(dryRun.Created))
+	if len(dryRun.Created) != 4 {
+		t.Fatalf("dry-run Created count = %d, want 4", len(dryRun.Created))
 	}
 	if _, err := os.Stat(model.ProjectBaseDirForWorkspace(root)); !os.IsNotExist(err) {
 		t.Fatalf("expected dry-run to avoid creating project dir, stat err=%v", err)

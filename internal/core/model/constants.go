@@ -26,7 +26,6 @@ const (
 	WorkflowTasksDirName     = "tasks"
 	WorkflowRunsDirName      = "runs"
 	ArchivedWorkflowDirName  = "_archived"
-	ProjectInventoryFileName = "inventory.md"
 	ProjectContextFileName   = "context.md"
 	ProjectConventionsName   = "conventions.md"
 	ProjectArchitectureName  = "architecture.md"

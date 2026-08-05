@@ -69,7 +69,7 @@ For an existing repo, generate durable project knowledge before asking an agent 
 productize init existing
 ```
 
-This writes `.productize/project/` docs for inventory, context, conventions, architecture, and promoted decisions. The command is deterministic and does not call a model.
+This writes `.productize/project/` docs for context, conventions, architecture, and promoted decisions. The command is deterministic and does not call a model.
 
 ### 4. Run the lifecycle
 
@@ -247,11 +247,11 @@ See [docs/configuration.md](docs/configuration.md) for every key.
 .productize/                  ~/.productize/
 ├── config.toml               ├── config.toml
 ├── project/                  ├── daemon/daemon.sock
-│   ├── inventory.md          ├── db/global.db
-│   ├── context.md            ├── catalog/skills.json
-│   ├── conventions.md        ├── runs/
-│   ├── architecture.md       ├── logs/
-│   └── decisions.md          └── agents/
+│   ├── context.md            ├── db/global.db
+│   ├── conventions.md        ├── catalog/skills.json
+│   ├── architecture.md       ├── runs/
+│   └── decisions.md          ├── logs/
+│                             └── agents/
 ├── tasks/<slug>/
 │   ├── _prd.md
 │   ├── _techspec.md

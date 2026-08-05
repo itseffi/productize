@@ -559,27 +559,11 @@ func sortProjectScan(scan *projectScan) {
 
 func renderProjectDocs(scan projectScan) []generatedProjectDoc {
 	return []generatedProjectDoc{
-		{Name: model.ProjectInventoryFileName, Content: renderInventoryDoc(scan)},
 		{Name: model.ProjectContextFileName, Content: renderContextDoc(scan)},
 		{Name: model.ProjectConventionsName, Content: renderConventionsDoc(scan)},
 		{Name: model.ProjectArchitectureName, Content: renderArchitectureDoc(scan)},
 		{Name: model.ProjectDecisionsFileName, Content: renderDecisionsDoc(scan)},
 	}
-}
-
-func renderInventoryDoc(scan projectScan) string {
-	var b strings.Builder
-	writeDocHeader(&b, "Project Inventory")
-	writeListSection(&b, "Manifests", scan.Manifests, "No known manifest files detected.")
-	writeListSection(&b, "Package Managers", scan.PackageManagers, "No package manager detected.")
-	writeListSection(&b, "Build Commands", scan.BuildCommands, "No build commands detected.")
-	writeListSection(&b, "Test Commands", scan.TestCommands, "No test commands detected.")
-	writeListSection(&b, "Agent Instructions", scan.AgentInstructions, "No agent instruction files detected.")
-	writeListSection(&b, "Documentation", scan.Documentation, "No documentation files detected.")
-	writeListSection(&b, "Top-Level Directories", scan.TopLevelDirectories, "No top-level directories detected.")
-	writeListSection(&b, "Top-Level Files", scan.TopLevelFiles, "No top-level files detected.")
-	writeWorkflowSummary(&b, scan)
-	return b.String()
 }
 
 func renderContextDoc(scan projectScan) string {

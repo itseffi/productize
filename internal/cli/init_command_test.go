@@ -49,7 +49,6 @@ func TestInitExistingWritesProjectKnowledgeForExplicitPath(t *testing.T) {
 		t.Fatalf("expected text output to include promoted ADR count\n%s", output)
 	}
 	for _, name := range []string{
-		model.ProjectInventoryFileName,
 		model.ProjectContextFileName,
 		model.ProjectConventionsName,
 		model.ProjectArchitectureName,
@@ -86,8 +85,8 @@ func TestInitExistingEmitsJSONResult(t *testing.T) {
 	if result.ProjectDir != ".productize/project" {
 		t.Fatalf("ProjectDir = %q, want .productize/project", result.ProjectDir)
 	}
-	if len(result.Created) != 5 {
-		t.Fatalf("Created count = %d, want 5", len(result.Created))
+	if len(result.Created) != 4 {
+		t.Fatalf("Created count = %d, want 4", len(result.Created))
 	}
 }
 

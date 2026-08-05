@@ -22,7 +22,6 @@ creating PRDs, TechSpecs, or tasks in an existing codebase.
 
 Generated files:
 
-- `.productize/project/inventory.md`
 - `.productize/project/context.md`
 - `.productize/project/conventions.md`
 - `.productize/project/architecture.md`

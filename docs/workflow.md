@@ -26,7 +26,6 @@ This scans repository facts without invoking an AI model and writes:
 
 ```
 .productize/project/
-├── inventory.md
 ├── context.md
 ├── conventions.md
 ├── architecture.md
