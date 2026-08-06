@@ -410,7 +410,7 @@ func (c *parallelTaskCoordinator) completeWaveChild(child parallelTaskChild, row
 	}
 	c.manifest.updateTask(
 		child.taskID,
-		"completed",
+		runStatusCompleted,
 		child.runID,
 		layout.Branch,
 		layout.WorktreePath,
@@ -530,7 +530,7 @@ func (c *parallelTaskCoordinator) finalize() terminalState {
 	finalized, err := c.lifecycle.Finalize(c.active.ctx)
 	switch {
 	case err == nil:
-		c.manifest.Status = "completed"
+		c.manifest.Status = runStatusCompleted
 		c.manifest.Finalized = true
 		c.manifest.FinalCommit = finalized.FinalHEAD
 	case errors.Is(err, taskworktree.ErrOriginalChanged):
@@ -1065,9 +1065,9 @@ func newParallelTaskManifest(
 		manifest.Waves = append(manifest.Waves, ids)
 	}
 	for _, node := range nodes {
-		status := "pending"
+		status := runStatusPending
 		if tasks.IsTaskCompleted(model.TaskEntry{Status: node.Status}) && !cfg.IncludeCompleted {
-			status = "completed"
+			status = runStatusCompleted
 		}
 		record := parallelTaskManifestRecord{
 			TaskID:       node.ID,
