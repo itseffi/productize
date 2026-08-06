@@ -143,6 +143,7 @@ func hookRuntimeConfig(src *config) model.RuntimeConfig {
 		AutoCommit:             src.AutoCommit,
 		Concurrent:             src.Concurrent,
 		BatchSize:              src.BatchSize,
+		VerificationCommand:    src.VerificationCommand,
 		IDE:                    src.IDE,
 		Model:                  src.Model,
 		AddDirs:                append([]string(nil), src.AddDirs...),
@@ -181,6 +182,7 @@ func applyHookRuntimeConfig(dst *config, updated model.RuntimeConfig) {
 	dst.AutoCommit = updated.AutoCommit
 	dst.Concurrent = updated.Concurrent
 	dst.BatchSize = updated.BatchSize
+	dst.VerificationCommand = updated.VerificationCommand
 	dst.IDE = updated.IDE
 	dst.Model = updated.Model
 	dst.AddDirs = append([]string(nil), updated.AddDirs...)

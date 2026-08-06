@@ -89,6 +89,7 @@ func buildEffectiveTaskRunConfig(
 	workspace TaskRunConfig,
 ) TaskRunConfig {
 	return TaskRunConfig{
+		Concurrent:       cloneOptionalValue(preferOverlay(global.Concurrent, workspace.Concurrent)),
 		IncludeCompleted: cloneOptionalValue(preferOverlay(global.IncludeCompleted, workspace.IncludeCompleted)),
 		OutputFormat: effectiveCommandOverride(
 			globalDefaults.OutputFormat,
@@ -97,6 +98,7 @@ func buildEffectiveTaskRunConfig(
 			workspace.OutputFormat,
 		),
 		TaskRuntimeRules: mergeTaskRunRuntimeRules(global.TaskRuntimeRules, workspace.TaskRuntimeRules),
+		VerifyCommand:    cloneOptionalValue(preferOverlay(global.VerifyCommand, workspace.VerifyCommand)),
 	}
 }
 

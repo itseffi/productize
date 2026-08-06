@@ -96,6 +96,8 @@ type daemonRuntimeOverrides struct {
 	Timeout                    *string                     `json:"timeout,omitempty"`
 	MaxRetries                 *int                        `json:"max_retries,omitempty"`
 	RetryBackoffMultiplier     *float64                    `json:"retry_backoff_multiplier,omitempty"`
+	Concurrent                 *int                        `json:"concurrent,omitempty"`
+	VerificationCommand        *string                     `json:"verification_command,omitempty"`
 	Verbose                    *bool                       `json:"verbose,omitempty"`
 	Persist                    *bool                       `json:"persist,omitempty"`
 	IncludeCompleted           *bool                       `json:"include_completed,omitempty"`
@@ -258,8 +260,11 @@ func newTasksRunCommandWithDefaults(_ *kernel.Dispatcher, defaults commandStateD
 		Long: `Start a task workflow through the shared home-scoped daemon.
 
 The CLI resolves the workspace root and attach mode locally, ensures the daemon
-is running, and then sends the workflow request over the daemon transport.`,
+is running, and then sends the workflow request over the daemon transport.
+Concurrency controls execution scheduling independently of whether the client
+streams the run or detaches.`,
 		Example: `  productize tasks run my-feature
+  productize tasks run my-feature --concurrent 3
   productize tasks run my-feature --stream
   productize tasks run my-feature --detach
   productize tasks run --name my-feature --dry-run`,
@@ -268,9 +273,16 @@ is running, and then sends the workflow request over the daemon transport.`,
 		},
 	}
 
-	addCommonFlags(cmd, state, commonFlagOptions{})
+	addCommonFlags(cmd, state, commonFlagOptions{includeConcurrent: true})
+	addWorkflowOutputFlags(cmd, state)
 	cmd.Flags().StringVar(&state.name, "name", "", "Task workflow slug (defaults to the positional slug)")
 	cmd.Flags().BoolVar(&state.includeCompleted, "include-completed", false, "Include completed tasks")
+	cmd.Flags().StringVar(
+		&state.verificationCommand,
+		"verify-command",
+		"",
+		"Shell command used to verify integrated parallel task changes",
+	)
 	cmd.Flags().BoolVar(
 		&state.skipValidation,
 		"skip-validation",
@@ -306,6 +318,9 @@ func (s *commandState) runTaskWorkflow(cmd *cobra.Command, args []string) error 
 	if err := s.applyWorkspaceDefaults(ctx, cmd); err != nil {
 		return withExitCode(2, fmt.Errorf("apply workspace defaults for %s: %w", cmd.CommandPath(), err))
 	}
+	if err := s.validateTaskRunOptions(cmd); err != nil {
+		return withExitCode(1, err)
+	}
 	if len(args) == 0 && strings.TrimSpace(s.name) == "" {
 		if err := s.maybeCollectInteractiveParams(cmd); err != nil {
 			return err
@@ -322,11 +337,10 @@ func (s *commandState) runTaskWorkflow(cmd *cobra.Command, args []string) error 
 	s.tasksDir = resolvedTasksDir
 	s.explicitRuntime = captureExplicitRuntimeFlags(cmd)
 
-	cfg, err := s.buildConfig()
-	if err != nil {
-		return withExitCode(2, err)
+	if err := s.validateAndPreflightTaskRun(ctx, cmd); err != nil {
+		return err
 	}
-	if err := s.preflightTaskMetadata(ctx, cmd, cfg); err != nil {
+	if handled, err := s.runParallelTaskDryPlan(ctx, cmd); handled {
 		return err
 	}
 
@@ -352,7 +366,74 @@ func (s *commandState) runTaskWorkflow(cmd *cobra.Command, args []string) error 
 	if err != nil {
 		return mapDaemonCommandError(err)
 	}
-	return handleStartedTaskRun(ctx, cmd, client, run)
+	return s.observeStartedTaskRun(ctx, cmd, client, run)
+}
+
+func (s *commandState) validateAndPreflightTaskRun(ctx context.Context, cmd *cobra.Command) error {
+	cfg, err := s.buildConfig()
+	if err != nil {
+		return withExitCode(2, err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return withExitCode(1, err)
+	}
+	return s.preflightTaskMetadata(ctx, cmd, cfg)
+}
+
+func (s *commandState) observeStartedTaskRun(
+	ctx context.Context,
+	cmd *cobra.Command,
+	client daemonCommandClient,
+	run apicore.Run,
+) error {
+	switch strings.TrimSpace(s.outputFormat) {
+	case string(core.OutputFormatJSON):
+		return s.streamDaemonWorkflowEvents(ctx, cmd.OutOrStdout(), client, run.RunID, false)
+	case string(core.OutputFormatRawJSON):
+		return s.streamDaemonWorkflowEvents(ctx, cmd.OutOrStdout(), client, run.RunID, true)
+	default:
+		return handleStartedTaskRun(ctx, cmd, client, run)
+	}
+}
+
+func (s *commandState) runParallelTaskDryPlan(
+	ctx context.Context,
+	cmd *cobra.Command,
+) (bool, error) {
+	if !s.dryRun || s.concurrent <= 1 {
+		return false, nil
+	}
+	plan, err := buildParallelTaskDryRunPlan(
+		ctx,
+		s.workspaceRoot,
+		s.tasksDir,
+		s.name,
+		s.concurrent,
+		s.includeCompleted,
+		s.verificationCommand,
+	)
+	if err != nil {
+		return true, withExitCode(1, fmt.Errorf("plan parallel task run: %w", err))
+	}
+	if err := writeParallelTaskDryRunPlan(cmd.OutOrStdout(), s.outputFormat, plan); err != nil {
+		return true, withExitCode(2, fmt.Errorf("write parallel task plan: %w", err))
+	}
+	return true, nil
+}
+
+func (s *commandState) validateTaskRunOptions(cmd *cobra.Command) error {
+	if s.concurrent <= 0 {
+		return fmt.Errorf("--concurrent must be greater than zero (got %d)", s.concurrent)
+	}
+	if s.concurrent > 1 && len(s.addDirs) > 0 {
+		return errors.New(
+			"parallel task runs do not support --add-dir because shared external directories are not worktree-isolated",
+		)
+	}
+	if commandFlagChanged(cmd, "verify-command") && strings.TrimSpace(s.verificationCommand) == "" {
+		return errors.New("--verify-command cannot be blank")
+	}
+	return nil
 }
 
 func handleStartedTaskRun(
@@ -456,6 +537,15 @@ func (s *commandState) buildTaskRunRuntimeOverrides(cmd *cobra.Command) (json.Ra
 
 	set(commandFlagChanged(cmd, "dry-run"), func() { overrides.DryRun = boolPointer(s.dryRun) })
 	set(commandFlagChanged(cmd, "auto-commit"), func() { overrides.AutoCommit = boolPointer(s.autoCommit) })
+	set(commandFlagChanged(cmd, "concurrent") || s.concurrent != 1, func() {
+		overrides.Concurrent = intPointer(s.concurrent)
+	})
+	set(commandFlagChanged(cmd, "verify-command") || s.verificationCommand != "", func() {
+		overrides.VerificationCommand = stringPointer(s.verificationCommand)
+	})
+	set(commandFlagChanged(cmd, "format"), func() {
+		overrides.OutputFormat = stringPointer(s.outputFormat)
+	})
 	set(commandFlagChanged(cmd, "ide"), func() { overrides.IDE = stringPointer(s.ide) })
 	set(commandFlagChanged(cmd, "model"), func() { overrides.Model = stringPointer(s.model) })
 	set(commandFlagChanged(cmd, "add-dir"), func() {

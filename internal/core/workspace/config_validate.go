@@ -137,11 +137,21 @@ func validateDefaults(scope string, cfg DefaultsConfig) error {
 }
 
 func validateTaskRun(scope string, cfg TaskRunConfig) error {
+	if cfg.Concurrent != nil && *cfg.Concurrent <= 0 {
+		return fmt.Errorf(
+			"%s must be greater than zero (got %d)",
+			configFieldName(scope, "tasks.run.concurrent"),
+			*cfg.Concurrent,
+		)
+	}
 	if err := validateOutputFormatValue(
 		configFieldName(scope, "tasks.run.output_format"),
 		cfg.OutputFormat,
 	); err != nil {
 		return err
+	}
+	if cfg.VerifyCommand != nil && strings.TrimSpace(*cfg.VerifyCommand) == "" {
+		return fmt.Errorf("%s cannot be blank", configFieldName(scope, "tasks.run.verify_command"))
 	}
 	return validateTaskRunRuntimeRules(scope, cfg.TaskRuntimeRules)
 }

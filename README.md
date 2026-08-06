@@ -81,6 +81,7 @@ Then orchestrate execution and review from the CLI:
 
 ```bash
 productize tasks run <slug>                 # execute the task list via the daemon
+productize tasks run <slug> --concurrent 3  # dependency-aware parallel worktrees
 productize reviews fetch <slug> --pr 123    # pull PR review feedback
 productize reviews fix <slug>               # auto-remediate review issues
 productize archive                          # file away completed work
@@ -241,7 +242,10 @@ access_mode = "full"
 auto_commit = false
 
 [tasks.run]
+concurrent = 1
 include_completed = false
+output_format = "text"
+verify_command = "make verify"
 # Route certain task types to a specific agent/model:
 task_runtime_rules = [
   { type = "frontend", ide = "codex", model = "gpt-5.5" },

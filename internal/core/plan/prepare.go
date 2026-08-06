@@ -253,7 +253,50 @@ func resolvePreparedEntries(
 	if err != nil {
 		return nil, err
 	}
-	return postDiscover.Entries, nil
+	return selectTaskEntries(postDiscover.Entries, cfg)
+}
+
+func selectTaskEntries(entries []model.IssueEntry, cfg *model.RuntimeConfig) ([]model.IssueEntry, error) {
+	if cfg == nil || cfg.Mode != model.ExecutionModePRDTasks || len(cfg.TaskIDs) == 0 {
+		return entries, nil
+	}
+
+	selectedIDs := make(map[string]struct{}, len(cfg.TaskIDs))
+	for _, taskID := range cfg.TaskIDs {
+		normalized := normalizeSelectedTaskID(taskID)
+		if normalized == "" {
+			return nil, errors.New("selected task id must not be empty")
+		}
+		selectedIDs[normalized] = struct{}{}
+	}
+
+	selected := make([]model.IssueEntry, 0, len(selectedIDs))
+	found := make(map[string]struct{}, len(selectedIDs))
+	for _, entry := range entries {
+		normalized := normalizeSelectedTaskID(entry.Name)
+		if _, ok := selectedIDs[normalized]; !ok {
+			continue
+		}
+		selected = append(selected, entry)
+		found[normalized] = struct{}{}
+	}
+
+	missing := make([]string, 0)
+	for taskID := range selectedIDs {
+		if _, ok := found[taskID]; !ok {
+			missing = append(missing, taskID)
+		}
+	}
+	sort.Strings(missing)
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("selected tasks not found or already completed: %s", strings.Join(missing, ", "))
+	}
+	return selected, nil
+}
+
+func normalizeSelectedTaskID(taskID string) string {
+	trimmed := strings.TrimSpace(taskID)
+	return strings.TrimSuffix(trimmed, filepath.Ext(trimmed))
 }
 
 func dispatchPlanPreDiscover(
@@ -811,6 +854,14 @@ func prepareBatchTaskContext(
 		TaskPath:                memoryCtx.Task.Path,
 		WorkflowNeedsCompaction: memoryCtx.Workflow.NeedsCompaction,
 		TaskNeedsCompaction:     memoryCtx.Task.NeedsCompaction,
+		TaskLocalOnly:           cfg.TaskMemoryLocalOnly,
+	}
+	for _, dependency := range taskData.Dependencies {
+		dependencyFile := strings.TrimSuffix(dependency, filepath.Ext(dependency)) + ".md"
+		params.Memory.DependencyPaths = append(
+			params.Memory.DependencyPaths,
+			memory.TaskPath(cfg.TasksDir, dependencyFile),
+		)
 	}
 	return taskData, nil
 }

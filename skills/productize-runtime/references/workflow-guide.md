@@ -107,11 +107,20 @@ Install flow: `productize ext install --yes itseffi/productize --remote github -
 6. Workflow memory is maintained across tasks via `workflow-memory`.
 
 **Key flags:**
+- `--concurrent N` -- execute up to `N` dependency-ready tasks concurrently; defaults to one.
 - `--auto-commit` -- create a local commit after each task completes cleanly.
 - `--dry-run` -- generate prompts without running the IDE tool.
 - `--include-completed` -- re-process tasks already marked as completed.
+- `--verify-command "make verify"` -- set the integrated-run verification command when no standard target is discoverable.
 
-**Attach mode:** In interactive terminals, `tasks run` streams textual run observation by default; use `--stream`, `--detach`, or `--attach` to control whether the command follows the run or returns immediately.
+**Attach mode:** In interactive terminals, `tasks run` streams textual run observation by default; use `--stream`, `--detach`, or `--attach` to control whether the command follows the run or returns immediately. Attach mode is independent of concurrency.
+
+**Parallel safety:** Concurrency greater than one requires a clean Git-root
+checkout and uses one Productize-owned worktree per ready task. Successful task
+branches merge in dependency order, shared memory is rebuilt between waves, and
+verification is enforced after each wave and before the final fast-forward.
+Failed worktrees are retained, while verified completed tasks are finalized so
+reruns skip them. Parallel dry-run performs read-only local planning.
 
 ## Phase 6: Review
 

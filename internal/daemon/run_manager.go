@@ -156,6 +156,7 @@ type runtimeOverrideInput struct {
 	RetryBackoffMultiplier     *float64                    `json:"retry_backoff_multiplier"`
 	Concurrent                 *int                        `json:"concurrent"`
 	BatchSize                  *int                        `json:"batch_size"`
+	VerificationCommand        *string                     `json:"verification_command"`
 	Verbose                    *bool                       `json:"verbose"`
 	Persist                    *bool                       `json:"persist"`
 	IncludeCompleted           *bool                       `json:"include_completed"`
@@ -1144,9 +1145,11 @@ func (m *RunManager) startRun(ctx context.Context, spec startRunSpec) (apicore.R
 		}
 	}()
 	active := newActiveRun(runCtx, cancel, row, spec, scope)
-	if err := m.syncWorkflowBeforeRun(runCtx, active); err != nil {
-		active.cancel()
-		return apicore.Run{}, m.failStartRun(ctx, row, active.currentCloseTimeout(), scope, createdRun, err)
+	if !skipsPreRunWorkflowSync(runtimeCfg) {
+		if err := m.syncWorkflowBeforeRun(runCtx, active); err != nil {
+			active.cancel()
+			return apicore.Run{}, m.failStartRun(ctx, row, active.currentCloseTimeout(), scope, createdRun, err)
+		}
 	}
 	if err := m.startWatcher(active); err != nil {
 		active.cancel()
@@ -1462,6 +1465,11 @@ func (m *RunManager) runAsync(active *activeRun, row globaldb.Run, runtimeCfg *m
 }
 
 func (m *RunManager) executeWorkflowRun(active *activeRun, row globaldb.Run, runtimeCfg *model.RuntimeConfig) {
+	if isParallelTaskRuntime(runtimeCfg) {
+		m.executeParallelTaskRun(active, row, runtimeCfg)
+		return
+	}
+
 	scope := active.scope
 	var (
 		executionErr error
@@ -1521,6 +1529,14 @@ func (m *RunManager) executeWorkflowRun(active *activeRun, row globaldb.Run, run
 	executionErr = m.execute(active.ctx, prep, runtimeCfg)
 	fallback = fallbackTerminalState(scope.RunArtifacts(), executionErr, active.cancelWasRequested())
 	m.finishRun(active, row, fallback)
+}
+
+func isParallelTaskRuntime(cfg *model.RuntimeConfig) bool {
+	return cfg != nil && cfg.Mode == model.ExecutionModePRDTasks && cfg.Concurrent > 1
+}
+
+func skipsPreRunWorkflowSync(cfg *model.RuntimeConfig) bool {
+	return isParallelTaskRuntime(cfg) || (cfg != nil && cfg.TaskMemoryLocalOnly)
 }
 
 func (m *RunManager) executeExecRun(active *activeRun, row globaldb.Run, runtimeCfg *model.RuntimeConfig) {
@@ -2489,6 +2505,12 @@ func applyTaskProjectConfig(cfg *model.RuntimeConfig, projectCfg workspacecfg.Ta
 		return
 	}
 	applyOptionalOutputFormat(cfg, projectCfg.OutputFormat)
+	if projectCfg.Concurrent != nil {
+		cfg.Concurrent = *projectCfg.Concurrent
+	}
+	if projectCfg.VerifyCommand != nil {
+		cfg.VerificationCommand = *projectCfg.VerifyCommand
+	}
 	if projectCfg.IncludeCompleted != nil {
 		cfg.IncludeCompleted = *projectCfg.IncludeCompleted
 	}
@@ -2630,6 +2652,9 @@ func applyRuntimeOverrideWorkflowScalars(cfg *model.RuntimeConfig, overrides run
 	}
 	if overrides.BatchSize != nil {
 		cfg.BatchSize = *overrides.BatchSize
+	}
+	if overrides.VerificationCommand != nil {
+		cfg.VerificationCommand = *overrides.VerificationCommand
 	}
 	if overrides.IncludeCompleted != nil {
 		cfg.IncludeCompleted = *overrides.IncludeCompleted

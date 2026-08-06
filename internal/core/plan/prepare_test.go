@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -1716,6 +1717,76 @@ func TestResolveInputsRejectsLegacyTasksDirInference(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), filepath.ToSlash(model.TasksBaseDir())+"/<name>") {
 		t.Fatalf("expected error to mention canonical tasks dir, got %v", err)
+	}
+}
+
+func TestSelectTaskEntries(t *testing.T) {
+	t.Parallel()
+
+	entries := []model.IssueEntry{
+		{Name: "task_01.md"},
+		{Name: "task_02.md"},
+		{Name: "task_03.md"},
+	}
+	tests := []struct {
+		name    string
+		cfg     *model.RuntimeConfig
+		want    []string
+		wantErr string
+	}{
+		{
+			name: "keeps every entry without an internal selection",
+			cfg:  &model.RuntimeConfig{Mode: model.ExecutionModePRDTasks},
+			want: []string{"task_01.md", "task_02.md", "task_03.md"},
+		},
+		{
+			name: "selects normalized task ids in source order",
+			cfg: &model.RuntimeConfig{
+				Mode:    model.ExecutionModePRDTasks,
+				TaskIDs: []string{"task_03.md", "task_01"},
+			},
+			want: []string{"task_01.md", "task_03.md"},
+		},
+		{
+			name: "rejects missing selections",
+			cfg: &model.RuntimeConfig{
+				Mode:    model.ExecutionModePRDTasks,
+				TaskIDs: []string{"task_99"},
+			},
+			wantErr: "selected tasks not found or already completed: task_99",
+		},
+		{
+			name: "does not filter other execution modes",
+			cfg: &model.RuntimeConfig{
+				Mode:    model.ExecutionModePRReview,
+				TaskIDs: []string{"task_01"},
+			},
+			want: []string{"task_01.md", "task_02.md", "task_03.md"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := selectTaskEntries(entries, tt.cfg)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("selectTaskEntries() error = %v, want containing %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("selectTaskEntries() error = %v", err)
+			}
+			gotNames := make([]string, 0, len(got))
+			for _, entry := range got {
+				gotNames = append(gotNames, entry.Name)
+			}
+			if !slices.Equal(gotNames, tt.want) {
+				t.Fatalf("selectTaskEntries() = %v, want %v", gotNames, tt.want)
+			}
+		})
 	}
 }
 

@@ -27,6 +27,8 @@ Execute one PRD task from exploration through tracking updates.
    - Read ADRs from the `adrs/` subdirectory of the PRD directory to understand the architectural decision context for this task.
    - After reading all sources, check for conflicts between the task specification, techspec, and ADRs. If any requirements contradict each other, stop and report the conflict instead of guessing — do not proceed to step 2.
    - If the caller provides workflow memory paths, use the installed `workflow-memory` skill before editing code.
+   - If the caller marks the task as isolated or task-local-only for parallel
+     execution, read shared workflow memory but write only current task memory.
    - Reconcile the current workspace state before new edits.
 
 2. Build the execution checklist.

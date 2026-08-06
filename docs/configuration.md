@@ -37,8 +37,10 @@ retry_backoff_multiplier = 1.5
 types = ["frontend", "backend", "docs", "test", "infra", "refactor", "chore", "bugfix"]
 
 [tasks.run]
+concurrent = 1
 include_completed = false
 output_format = "text"
+verify_command = "make verify"
 
 [exec]
 output_format = "text"
@@ -91,7 +93,8 @@ marker remains intact across refreshes.
 - `[tasks]` for the allowed task `type` list used by `create-tasks` and
   `productize tasks validate`
 - `[tasks.run]` for workflow-run defaults used by `productize tasks run`, such
-  as `include_completed`, `output_format`, and `task_runtime_rules`
+  as `concurrent`, `include_completed`, `output_format`, `task_runtime_rules`,
+  and `verify_command`
 - `[fix_reviews]` for `concurrent`, `batch_size`, `include_resolved`, and
   `output_format`
 - `[fetch_reviews]` for `provider` and `nitpicks`
@@ -109,6 +112,12 @@ marker remains intact across refreshes.
 - Both `~/.productize/config.toml` and `.productize/config.toml` are optional.
   If both are absent, Productize keeps the built-in defaults.
 - `.productize/tasks` remains the fixed workflow root in this version.
+- `tasks.run.concurrent` must be greater than zero. The default is `1`, which
+  preserves ordered sequential execution; task batch size remains fixed at one.
+- `tasks.run.verify_command` is optional. Parallel execution uses it to verify
+  integrated changes when Productize cannot discover a Make `verify` target,
+  Node `verify`/`test` script, Go module, or Rust workspace. The command runs
+  directly after each merged wave and before the final fast-forward.
 - Unknown keys and invalid value types are rejected during config loading.
 - Relative `add_dirs` are resolved against the owning config scope: the user
   home directory for `~/.productize/config.toml` and the workspace root for

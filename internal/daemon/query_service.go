@@ -998,7 +998,7 @@ func normalizeLaneStatus(status string) string {
 	if trimmed == "" {
 		return runStatusPending
 	}
-	if trimmed == "canceled" {
+	if trimmed == runStatusCancelled {
 		return runStatusCancelled
 	}
 	return trimmed
@@ -1014,7 +1014,7 @@ func laneTitle(status string) string {
 		return "Retrying"
 	case runStatusCompleted, "done", "finished":
 		return "Completed"
-	case "failed":
+	case runStatusFailed:
 		return "Failed"
 	case runStatusCancelled:
 		return "Canceled"

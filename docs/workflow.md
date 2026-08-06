@@ -113,9 +113,19 @@ productize tasks run <slug>
 
 The daemon executes each task by driving your chosen agent over ACP. Useful flags:
 
+- `--concurrent N` to run up to `N` dependency-ready tasks in parallel. The default is `1`; task batch size remains one.
 - `--attach stream` to watch live, or `--detach` to run in the background (re-attach later with `productize runs watch <run-id>`).
+- `--verify-command "make verify"` to specify the integration verification command when Productize cannot discover one.
 - `--include-completed` to re-run tasks already marked done; `--skip-validation` or `--force` to bypass the metadata preflight.
 - `--task-runtime type=frontend,ide=codex,model=gpt-5.5` to route a task type to a specific agent/model. Defaults also live in `[tasks.run].task_runtime_rules` in config.
+
+With concurrency greater than one, Productize validates the task dependency
+graph, requires a clean Git-root checkout, and gives every ready task its own
+branch and Productize-owned worktree. It merges successful tasks in stable task
+order, rebuilds shared workflow memory, and executes the verification command
+after every wave and before a safe final fast-forward. Failed worktrees remain
+available for inspection; verified partial successes are finalized so the next
+run does not repeat them. Parallel `--dry-run` is local and read-only.
 
 ---
 

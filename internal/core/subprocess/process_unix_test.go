@@ -202,6 +202,9 @@ func TestProcessHelpers(t *testing.T) {
 	if err := configureCommand(nil); err == nil {
 		t.Fatal("expected nil command configuration error")
 	}
+	if err := ConfigureCommand(nil); err == nil {
+		t.Fatal("expected nil public command configuration error")
+	}
 }
 
 func TestProcessCapturesStderrAndSignalsCompletion(t *testing.T) {

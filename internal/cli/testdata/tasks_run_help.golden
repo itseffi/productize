@@ -2,12 +2,15 @@ Start a task workflow through the shared home-scoped daemon.
 
 The CLI resolves the workspace root and attach mode locally, ensures the daemon
 is running, and then sends the workflow request over the daemon transport.
+Concurrency controls execution scheduling independently of whether the client
+streams the run or detaches.
 
 Usage:
   productize tasks run [slug] [flags]
 
 Examples:
   productize tasks run my-feature
+  productize tasks run my-feature --concurrent 3
   productize tasks run my-feature --stream
   productize tasks run my-feature --detach
   productize tasks run --name my-feature --dry-run
@@ -17,9 +20,11 @@ Flags:
       --add-dir strings                  Additional directory to allow for ACP runtimes that support extra writable roots (currently claude and codex; repeatable or comma-separated)
       --attach string                    Attach mode: auto, stream, or detach (default "auto")
       --auto-commit                      Include automatic commit instructions at task/batch completion
+      --concurrent int                   Maximum number of jobs to process concurrently (default 1)
       --detach                           Start the run without attaching a client
       --dry-run                          Only generate prompts; do not run IDE tool
       --force                            Continue after task metadata validation fails in non-interactive mode
+      --format string                    Output format: text, json, or raw-json (default "text")
   -h, --help                             help for run
       --ide string                       ACP runtime to use. Built-in and enabled extension runtimes are validated against the active runtime catalog. (default "codex")
       --include-completed                Include completed tasks
@@ -33,3 +38,4 @@ Flags:
       --tail-lines int                   Maximum number of log lines to retain per job in run snapshots (0 = full history)
       --task-runtime task-runtime        Per-task runtime override rule for task runs (repeatable). Use key=value pairs such as type=frontend,ide=codex,model=gpt-5.5 or id=task_01,reasoning-effort=xhigh
       --timeout string                   Activity timeout duration (e.g., 5m, 30s). Job canceled if no output received within this period. (default "10m")
+      --verify-command string            Shell command used to verify integrated parallel task changes

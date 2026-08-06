@@ -63,6 +63,7 @@ const (
 	EventKindTaskFileSkipped       EventKind = "task.file_skipped"
 	EventKindTaskMetadataRefreshed EventKind = "task.metadata_refreshed"
 	EventKindTaskMemoryUpdated     EventKind = "task.memory_updated"
+	EventKindTaskSchedulerUpdated  EventKind = "task.scheduler_updated"
 
 	// Artifact and extension events.
 	EventKindArtifactUpdated EventKind = "artifact.updated"

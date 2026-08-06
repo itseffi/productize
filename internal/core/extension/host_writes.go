@@ -277,6 +277,7 @@ func (cfg RunConfig) toRuntimeConfig(workspaceRoot string, parentRunID string) *
 		AutoCommit:             cfg.AutoCommit,
 		Concurrent:             cfg.Concurrent,
 		BatchSize:              cfg.BatchSize,
+		VerificationCommand:    strings.TrimSpace(cfg.VerificationCommand),
 		IDE:                    strings.TrimSpace(cfg.IDE),
 		Model:                  strings.TrimSpace(cfg.Model),
 		AddDirs:                append([]string(nil), cfg.AddDirs...),

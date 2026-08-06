@@ -10,6 +10,19 @@ import (
 	"testing"
 )
 
+func TestMatchesBuiltinPruneIgnoresGitDirectoriesAndWorktreeFiles(t *testing.T) {
+	t.Parallel()
+
+	for _, isDir := range []bool{false, true} {
+		if !matchesBuiltinPrune(".git", isDir) {
+			t.Fatalf(".git prune with isDir=%t = false, want true", isDir)
+		}
+	}
+	if matchesBuiltinPrune(".github", true) {
+		t.Fatal(".github must remain scannable")
+	}
+}
+
 func TestScanDetectsMixedLanguageMonorepo(t *testing.T) {
 	t.Parallel()
 

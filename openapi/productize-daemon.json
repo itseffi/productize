@@ -1546,6 +1546,16 @@
                     },
                     "runtime_overrides": {
                         "additionalProperties": true,
+                        "properties": {
+                            "concurrent": {
+                                "minimum": 1,
+                                "type": "integer"
+                            },
+                            "verification_command": {
+                                "minLength": 1,
+                                "type": "string"
+                            }
+                        },
                         "type": "object"
                     },
                     "workspace": {

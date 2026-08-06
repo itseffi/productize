@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -263,8 +264,10 @@ max_retries = 0
 retry_backoff_multiplier = 1.5
 
 [tasks.run]
+concurrent = 3
 include_completed = false
 output_format = "json"
+verify_command = "make verify"
 
 [fix_reviews]
 concurrent = 2
@@ -320,8 +323,14 @@ output_format = "json"
 	if cfg.Tasks.Run.IncludeCompleted == nil || *cfg.Tasks.Run.IncludeCompleted {
 		t.Fatalf("unexpected tasks.run.include_completed: %#v", cfg.Tasks.Run.IncludeCompleted)
 	}
+	if cfg.Tasks.Run.Concurrent == nil || *cfg.Tasks.Run.Concurrent != 3 {
+		t.Fatalf("unexpected tasks.run.concurrent: %#v", cfg.Tasks.Run.Concurrent)
+	}
 	if cfg.Tasks.Run.OutputFormat == nil || *cfg.Tasks.Run.OutputFormat != "json" {
 		t.Fatalf("unexpected tasks.run.output_format: %#v", cfg.Tasks.Run.OutputFormat)
+	}
+	if cfg.Tasks.Run.VerifyCommand == nil || *cfg.Tasks.Run.VerifyCommand != "make verify" {
+		t.Fatalf("unexpected tasks.run.verify_command: %#v", cfg.Tasks.Run.VerifyCommand)
 	}
 	if cfg.FixReviews.Concurrent == nil || *cfg.FixReviews.Concurrent != 2 {
 		t.Fatalf("unexpected fix_reviews.concurrent: %#v", cfg.FixReviews.Concurrent)
@@ -528,6 +537,56 @@ reasoning_effort = "xhigh"
 	}
 	if rule.ReasoningEffort == nil || *rule.ReasoningEffort != "xhigh" {
 		t.Fatalf("unexpected rule reasoning: %#v", rule.ReasoningEffort)
+	}
+}
+
+func TestLoadConfigRejectsNonPositiveTaskRunConcurrency(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		concurrent int
+	}{
+		{name: "zero", concurrent: 0},
+		{name: "negative", concurrent: -1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			root := t.TempDir()
+			writeWorkspaceConfig(t, root, fmt.Sprintf(`
+[tasks.run]
+concurrent = %d
+`, tt.concurrent))
+
+			_, _, err := LoadConfig(context.Background(), root)
+			if err == nil {
+				t.Fatal("expected invalid tasks.run.concurrent error")
+			}
+			if !strings.Contains(err.Error(), "tasks.run.concurrent must be greater than zero") {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestLoadConfigRejectsBlankTaskRunVerifyCommand(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeWorkspaceConfig(t, root, `
+[tasks.run]
+verify_command = "   "
+`)
+
+	_, _, err := LoadConfig(context.Background(), root)
+	if err == nil {
+		t.Fatal("expected invalid tasks.run.verify_command error")
+	}
+	if !strings.Contains(err.Error(), "tasks.run.verify_command cannot be blank") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
@@ -1125,14 +1184,18 @@ model = "sonnet"
 access_mode = "default"
 
 [tasks.run]
+concurrent = 2
 include_completed = false
+verify_command = "go test ./..."
 `)
 	writeWorkspaceConfig(t, root, `
 [defaults]
 model = "gpt-5.5"
 
 [tasks.run]
+concurrent = 4
 include_completed = true
+verify_command = "make verify"
 `)
 
 	cfg, path, err := LoadConfig(context.Background(), root)
@@ -1150,6 +1213,12 @@ include_completed = true
 	}
 	if cfg.Tasks.Run.IncludeCompleted == nil || !*cfg.Tasks.Run.IncludeCompleted {
 		t.Fatalf("expected workspace tasks.run.include_completed override, got %#v", cfg.Tasks.Run.IncludeCompleted)
+	}
+	if cfg.Tasks.Run.Concurrent == nil || *cfg.Tasks.Run.Concurrent != 4 {
+		t.Fatalf("expected workspace tasks.run.concurrent override, got %#v", cfg.Tasks.Run.Concurrent)
+	}
+	if cfg.Tasks.Run.VerifyCommand == nil || *cfg.Tasks.Run.VerifyCommand != "make verify" {
+		t.Fatalf("expected workspace tasks.run.verify_command override, got %#v", cfg.Tasks.Run.VerifyCommand)
 	}
 }
 

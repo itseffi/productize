@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -20,6 +21,8 @@ const (
 		"Do not duplicate facts that are obvious from the repository, PRD documents, or git history."
 	taskGuidanceLine = "Keep only task-local execution context here. " +
 		"Do not duplicate facts that are obvious from the repository, task file, PRD documents, or git history."
+	parallelIndexStart = "<!-- productize:parallel-memory:start -->"
+	parallelIndexEnd   = "<!-- productize:parallel-memory:end -->"
 )
 
 type WriteMode string
@@ -150,6 +153,76 @@ func Prepare(tasksDir, taskFileName string) (Context, error) {
 		Workflow:  workflowState,
 		Task:      taskState,
 	}, nil
+}
+
+// RebuildWorkflowIndex refreshes the generated index of integrated task-memory
+// documents without rewriting human-authored shared-memory sections.
+func RebuildWorkflowIndex(tasksDir string) (Document, error) {
+	workflow, err := ReadDocument(tasksDir, "")
+	if err != nil {
+		return Document{}, err
+	}
+	if !workflow.Exists {
+		if err := os.MkdirAll(Directory(tasksDir), 0o755); err != nil {
+			return Document{}, fmt.Errorf("prepare workflow memory dir: %w", err)
+		}
+		if err := writeIfMissing(WorkflowPath(tasksDir), workflowTemplate()); err != nil {
+			return Document{}, fmt.Errorf("bootstrap workflow memory: %w", err)
+		}
+		workflow, err = ReadDocument(tasksDir, "")
+		if err != nil {
+			return Document{}, err
+		}
+	}
+
+	names, err := integratedTaskMemoryNames(Directory(tasksDir))
+	if err != nil {
+		return Document{}, err
+	}
+	content := stripParallelMemoryIndex(workflow.Content)
+	if len(names) > 0 {
+		var generated strings.Builder
+		generated.WriteString(parallelIndexStart)
+		generated.WriteString("\n## Integrated Task Memory\n\n")
+		generated.WriteString("Read the completed dependency records relevant to the next task.\n\n")
+		for _, name := range names {
+			fmt.Fprintf(&generated, "- `%s`\n", name)
+		}
+		generated.WriteString(parallelIndexEnd)
+		content = strings.TrimRight(content, "\n") + "\n\n" + generated.String() + "\n"
+	}
+	document, _, err := WriteDocument(tasksDir, "", content, WriteModeReplace)
+	return document, err
+}
+
+func integratedTaskMemoryNames(directory string) ([]string, error) {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return nil, fmt.Errorf("read workflow memory directory: %w", err)
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.Type().IsRegular() || name == WorkflowFileName || filepath.Ext(name) != ".md" {
+			continue
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+func stripParallelMemoryIndex(content string) string {
+	start := strings.Index(content, parallelIndexStart)
+	if start < 0 {
+		return content
+	}
+	endRelative := strings.Index(content[start:], parallelIndexEnd)
+	if endRelative < 0 {
+		return strings.TrimRight(content[:start], "\n") + "\n"
+	}
+	end := start + endRelative + len(parallelIndexEnd)
+	return strings.TrimRight(content[:start]+content[end:], "\n") + "\n"
 }
 
 func writeIfMissing(path, content string) error {

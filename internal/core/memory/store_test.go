@@ -43,6 +43,44 @@ func TestPrepareBootstrapsWorkflowAndTaskMemory(t *testing.T) {
 	}
 }
 
+func TestRebuildWorkflowIndexPreservesSharedContentAndSortsTaskMemory(t *testing.T) {
+	t.Parallel()
+
+	tasksDir := t.TempDir()
+	if _, _, err := WriteDocument(
+		tasksDir,
+		"",
+		"# Workflow Memory\n\n## Shared Decisions\n\nKeep this.\n",
+		WriteModeReplace,
+	); err != nil {
+		t.Fatalf("write shared memory: %v", err)
+	}
+	for _, name := range []string{"task_10.md", "task_02.md"} {
+		if _, _, err := WriteDocument(tasksDir, name, "# "+name+"\n", WriteModeReplace); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+
+	first, err := RebuildWorkflowIndex(tasksDir)
+	if err != nil {
+		t.Fatalf("RebuildWorkflowIndex() error = %v", err)
+	}
+	if !strings.Contains(first.Content, "Keep this.") {
+		t.Fatalf("shared content was not preserved:\n%s", first.Content)
+	}
+	if strings.Index(first.Content, "task_02.md") > strings.Index(first.Content, "task_10.md") {
+		t.Fatalf("task-memory index is not sorted:\n%s", first.Content)
+	}
+
+	second, err := RebuildWorkflowIndex(tasksDir)
+	if err != nil {
+		t.Fatalf("second RebuildWorkflowIndex() error = %v", err)
+	}
+	if second.Content != first.Content {
+		t.Fatalf("rebuild is not idempotent\nfirst:\n%s\nsecond:\n%s", first.Content, second.Content)
+	}
+}
+
 func TestPreparePreservesExistingMemoryFiles(t *testing.T) {
 	t.Parallel()
 

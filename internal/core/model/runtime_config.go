@@ -27,6 +27,7 @@ type RuntimeConfig struct {
 	AutoCommit                 bool
 	Concurrent                 int
 	BatchSize                  int
+	VerificationCommand        string
 	IDE                        string
 	Model                      string
 	AddDirs                    []string
@@ -36,6 +37,8 @@ type RuntimeConfig struct {
 	AgentName                  string
 	ExplicitRuntime            ExplicitRuntimeFlags
 	TaskRuntimeRules           []TaskRuntimeRule
+	TaskIDs                    []string
+	TaskMemoryLocalOnly        bool
 	Mode                       ExecutionMode
 	OutputFormat               OutputFormat
 	Verbose                    bool
