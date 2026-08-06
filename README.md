@@ -244,6 +244,7 @@ auto_commit = false
 [tasks.run]
 concurrent = 1
 include_completed = false
+output_format = "text"
 verify_command = "make verify"
 # Route certain task types to a specific agent/model:
 task_runtime_rules = [

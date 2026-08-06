@@ -130,6 +130,7 @@ The default concurrency of one preserves sequential execution.
 | `--name` | string | | Task workflow name (resolves to `.productize/tasks/<name>`) |
 | `--concurrent` | int | 1 | Maximum dependency-ready tasks to execute concurrently; must be positive |
 | `--include-completed` | bool | false | Include tasks already marked as completed |
+| `--format` | string | text | Output format: text, json, raw-json |
 | `--skip-validation` | bool | false | Skip task metadata preflight check |
 | `--force` | bool | false | Continue after validation fails in non-interactive mode |
 | `--attach` | string | auto | Attach mode: auto, stream, detach |
@@ -138,6 +139,10 @@ The default concurrency of one preserves sequential execution.
 | `--task-runtime` | string[] | | Per-task runtime override rules |
 | `--verify-command` | string | | Shell command used to verify integrated parallel task changes |
 | + common flags | | | `--ide`, `--model`, `--reasoning-effort`, `--add-dir`, `--auto-commit`, `--dry-run` |
+
+Text mode uses the human-readable workflow watcher. JSON streams lean JSONL
+events, and raw JSON streams canonical event envelopes. For local parallel
+dry-run, both machine-readable formats emit one schema-versioned plan object.
 
 ```
 productize tasks run multi-repo --ide claude

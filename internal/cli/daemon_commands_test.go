@@ -21,6 +21,7 @@ import (
 	core "github.com/itseffi/productize/internal/core"
 	"github.com/itseffi/productize/internal/core/model"
 	"github.com/itseffi/productize/internal/daemon"
+	eventspkg "github.com/itseffi/productize/pkg/productize/events"
 	"github.com/spf13/cobra"
 )
 
@@ -1648,6 +1649,7 @@ func TestBuildTaskRunRuntimeOverridesIncludesAllExplicitRuntimeFlags(t *testing.
 	state := newCommandState(commandKindTasksRun, "")
 	cmd := newTaskRunPresentationCommand(state)
 	addCommonFlags(cmd, state, commonFlagOptions{includeConcurrent: true})
+	addWorkflowOutputFlags(cmd, state)
 	cmd.Flags().BoolVar(&state.includeCompleted, "include-completed", false, "include completed")
 	cmd.Flags().StringVar(&state.verificationCommand, "verify-command", "", "verify command")
 	cmd.Flags().Var(
@@ -1669,6 +1671,8 @@ func TestBuildTaskRunRuntimeOverridesIncludesAllExplicitRuntimeFlags(t *testing.
 	state.concurrent = 3
 	mustSetFlag("verify-command", "make verify")
 	state.verificationCommand = "make verify"
+	mustSetFlag("format", "json")
+	state.outputFormat = "json"
 	mustSetFlag("ide", "claude")
 	state.ide = "claude"
 	mustSetFlag("model", "gpt-5.5")
@@ -1703,6 +1707,9 @@ func TestBuildTaskRunRuntimeOverridesIncludesAllExplicitRuntimeFlags(t *testing.
 	}
 	if overrides.VerificationCommand == nil || *overrides.VerificationCommand != "make verify" {
 		t.Fatalf("expected verification command override, got %#v", overrides)
+	}
+	if overrides.OutputFormat == nil || *overrides.OutputFormat != "json" {
+		t.Fatalf("expected output format override, got %#v", overrides)
 	}
 	if overrides.IDE == nil || *overrides.IDE != "claude" {
 		t.Fatalf("expected ide override, got %#v", overrides)
@@ -1740,6 +1747,160 @@ func TestBuildTaskRunRuntimeOverridesIncludesAllExplicitRuntimeFlags(t *testing.
 	}
 	if taskRuntimeRule.Model == nil || *taskRuntimeRule.Model != "codex-fast" {
 		t.Fatalf("expected task-runtime model override, got %#v", taskRuntimeRule)
+	}
+}
+
+func TestTasksRunCommandUsesWorkflowOutputFormat(t *testing.T) {
+	tests := []struct {
+		name             string
+		config           string
+		args             []string
+		wantFormat       string
+		wantTextObserver bool
+		wantOverride     bool
+	}{
+		{
+			name:             "text uses the human observer",
+			wantFormat:       "text",
+			wantTextObserver: true,
+		},
+		{
+			name:         "explicit json streams lean events",
+			args:         []string{"--format", "json"},
+			wantFormat:   "json",
+			wantOverride: true,
+		},
+		{
+			name:         "explicit raw json streams canonical events",
+			args:         []string{"--format", "raw-json"},
+			wantFormat:   "raw-json",
+			wantOverride: true,
+		},
+		{
+			name: "workspace json streams lean events",
+			config: `
+[tasks.run]
+output_format = "json"
+`,
+			wantFormat: "json",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateCLIConfigHome(t)
+			workspaceRoot, tasksDir := makeValidateTasksWorkspace(t, "demo")
+			writeRawTaskFileForCLI(t, tasksDir, "task_01.md", cliTaskMarkdown(
+				[]string{
+					"status: pending",
+					"title: Demo Task",
+					"type: backend",
+					"complexity: low",
+				},
+				"# Task 1: Demo Task",
+			))
+			writeCLIWorkspaceConfig(t, workspaceRoot, tt.config)
+			chdirCLITest(t, workspaceRoot)
+
+			stream := newStaticClientRunStream()
+			stream.items <- apiclient.RunStreamItem{Event: &eventspkg.Event{
+				SchemaVersion: eventspkg.SchemaVersion,
+				RunID:         "task-run-format",
+				Seq:           1,
+				Kind:          eventspkg.EventKindRunStarted,
+				Timestamp:     time.Date(2026, 8, 6, 12, 0, 0, 0, time.UTC),
+			}}
+			stream.items <- apiclient.RunStreamItem{Event: &eventspkg.Event{
+				SchemaVersion: eventspkg.SchemaVersion,
+				RunID:         "task-run-format",
+				Seq:           2,
+				Kind:          eventspkg.EventKindRunCompleted,
+				Timestamp:     time.Date(2026, 8, 6, 12, 0, 1, 0, time.UTC),
+			}}
+			close(stream.items)
+
+			client := &stubDaemonCommandClient{
+				target: apiclient.Target{SocketPath: "/tmp/productize-task-format.sock"},
+				health: apicore.DaemonHealth{Ready: true},
+				startRun: apicore.Run{
+					RunID:            "task-run-format",
+					Mode:             string(core.ModePRDTasks),
+					Status:           "running",
+					PresentationMode: attachModeStream,
+				},
+				stream: stream,
+			}
+			installTestCLIReadyDaemonBootstrap(t, client)
+
+			textObserverCalled := false
+			installTestCLIRunObservers(
+				t,
+				nil,
+				func(_ context.Context, dst io.Writer, _ daemonCommandClient, runID string) error {
+					textObserverCalled = true
+					_, err := fmt.Fprintf(dst, "watched %s\n", runID)
+					return err
+				},
+			)
+
+			defaults := defaultCommandStateDefaults()
+			defaults.isInteractive = func() bool { return false }
+			args := []string{"demo", "--skip-validation"}
+			args = append(args, tt.args...)
+			stdout, stderr, err := executeCommandCapturingProcessIO(
+				t,
+				newTasksRunCommandWithDefaults(nil, defaults),
+				nil,
+				args...,
+			)
+			if err != nil {
+				t.Fatalf("execute tasks run: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
+			}
+			if textObserverCalled != tt.wantTextObserver {
+				t.Fatalf("text observer called=%t, want %t", textObserverCalled, tt.wantTextObserver)
+			}
+
+			if tt.wantTextObserver {
+				if !containsAll(stdout, "task run started: task-run-format", "watched task-run-format") {
+					t.Fatalf("unexpected text output:\n%s", stdout)
+				}
+			} else {
+				events := decodeExecJSONLEvents(t, stdout)
+				if len(events) != 2 {
+					t.Fatalf("event count=%d, want 2\noutput:\n%s", len(events), stdout)
+				}
+				if strings.Contains(stdout, "task run started:") {
+					t.Fatalf("machine output contains human prefix:\n%s", stdout)
+				}
+				switch tt.wantFormat {
+				case "json":
+					if events[0]["type"] != string(eventspkg.EventKindRunStarted) ||
+						events[1]["type"] != string(eventspkg.EventKindRunCompleted) {
+						t.Fatalf("unexpected lean events: %#v", events)
+					}
+					if _, exists := events[0]["kind"]; exists {
+						t.Fatalf("lean event contains canonical kind: %#v", events[0])
+					}
+				case "raw-json":
+					if events[0]["kind"] != string(eventspkg.EventKindRunStarted) ||
+						events[1]["kind"] != string(eventspkg.EventKindRunCompleted) {
+						t.Fatalf("unexpected canonical events: %#v", events)
+					}
+					if events[0]["schema_version"] != eventspkg.SchemaVersion {
+						t.Fatalf("unexpected raw schema version: %#v", events[0])
+					}
+				}
+			}
+
+			overrides := decodeTaskRunOverrides(t, client.startRequest.RuntimeOverrides)
+			if tt.wantOverride {
+				if overrides.OutputFormat == nil || *overrides.OutputFormat != tt.wantFormat {
+					t.Fatalf("output format override = %#v, want %q", overrides.OutputFormat, tt.wantFormat)
+				}
+			} else if overrides.OutputFormat != nil {
+				t.Fatalf("unexpected configured output format override: %#v", overrides.OutputFormat)
+			}
+		})
 	}
 }
 

@@ -139,6 +139,9 @@ func writeParallelTaskDryRunPlan(
 				return err
 			}
 		}
+		if _, err := fmt.Fprintf(output, "verification: %s\n", plan.VerificationCommand); err != nil {
+			return err
+		}
 		_, err := fmt.Fprintf(
 			output,
 			"integration: %s at %s\nfinalization: %s\nno changes were made\n",

@@ -76,7 +76,7 @@ For a detailed step-by-step walkthrough of each phase, read `references/workflow
 | **Workflow Execution** | | |
 | `productize daemon` | Manage the home-scoped daemon lifecycle | `start`, `status`, `stop` |
 | `productize workspaces` | Inspect and manage daemon workspace registrations | `list`, `show`, `register`, `unregister`, `resolve` |
-| `productize tasks run` | Execute PRD task files through the daemon | `--name`, `--concurrent`, `--verify-command`, `--attach`, `--stream`, `--detach`, `--task-runtime` |
+| `productize tasks run` | Execute PRD task files through the daemon | `--name`, `--concurrent`, `--verify-command`, `--format`, `--attach`, `--stream`, `--detach`, `--task-runtime` |
 | `productize exec` | Execute an ad hoc prompt | `--agent`, `--format`, `--prompt-file`, `--persist`, `--run-id` |
 | `productize runs` | Attach, watch, and purge daemon-managed runs | `attach`, `watch`, `purge` |
 | **Review** | | |

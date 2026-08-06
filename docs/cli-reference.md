@@ -219,14 +219,19 @@ the run; it does not change task scheduling or isolation.
 | `--name` | | Workflow slug, defaults to positional slug |
 | `--concurrent` | `1` | Maximum dependency-ready tasks to execute concurrently; must be positive |
 | `--include-completed` | `false` | Re-run completed tasks |
+| `--format` | `text` | Output contract: `text`, `json`, or `raw-json` |
 | `--skip-validation` | `false` | Skip task metadata preflight; use only when validation already ran elsewhere |
 | `--force` | `false` | Continue after task metadata validation fails in non-interactive mode |
-| `--attach` | `auto` | Attach mode: `auto`, `stream`, or `detach`; legacy `ui` maps to `stream` |
-| `--ui` | `false` | Deprecated alias for `--stream` |
+| `--attach` | `auto` | Attach mode: `auto`, `stream`, or `detach` |
 | `--stream` | `false` | Force textual stream attach mode |
 | `--detach` | `false` | Start the run without attaching a client |
 | `--task-runtime` | | Per-task runtime override rule such as `type=...`, `id=...`, `ide=...`, `model=...` |
 | `--verify-command` | | Shell command used to verify integrated parallel task changes |
+
+Text mode preserves the human-readable run summary and watcher. JSON emits the
+lean workflow event stream as JSONL, while raw JSON emits full canonical event
+envelopes. A local parallel dry-run emits one schema-versioned plan object for
+both machine-readable formats.
 
 Task batch size remains fixed at one. Parallel runs require a verification
 command unless Productize discovers a Make `verify` target, a Node `verify` or

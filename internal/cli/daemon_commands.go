@@ -274,6 +274,7 @@ streams the run or detaches.`,
 	}
 
 	addCommonFlags(cmd, state, commonFlagOptions{includeConcurrent: true})
+	addWorkflowOutputFlags(cmd, state)
 	cmd.Flags().StringVar(&state.name, "name", "", "Task workflow slug (defaults to the positional slug)")
 	cmd.Flags().BoolVar(&state.includeCompleted, "include-completed", false, "Include completed tasks")
 	cmd.Flags().StringVar(
@@ -336,11 +337,7 @@ func (s *commandState) runTaskWorkflow(cmd *cobra.Command, args []string) error 
 	s.tasksDir = resolvedTasksDir
 	s.explicitRuntime = captureExplicitRuntimeFlags(cmd)
 
-	cfg, err := s.buildConfig()
-	if err != nil {
-		return withExitCode(2, err)
-	}
-	if err := s.preflightTaskMetadata(ctx, cmd, cfg); err != nil {
+	if err := s.validateAndPreflightTaskRun(ctx, cmd); err != nil {
 		return err
 	}
 	if handled, err := s.runParallelTaskDryPlan(ctx, cmd); handled {
@@ -369,7 +366,34 @@ func (s *commandState) runTaskWorkflow(cmd *cobra.Command, args []string) error 
 	if err != nil {
 		return mapDaemonCommandError(err)
 	}
-	return handleStartedTaskRun(ctx, cmd, client, run)
+	return s.observeStartedTaskRun(ctx, cmd, client, run)
+}
+
+func (s *commandState) validateAndPreflightTaskRun(ctx context.Context, cmd *cobra.Command) error {
+	cfg, err := s.buildConfig()
+	if err != nil {
+		return withExitCode(2, err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return withExitCode(1, err)
+	}
+	return s.preflightTaskMetadata(ctx, cmd, cfg)
+}
+
+func (s *commandState) observeStartedTaskRun(
+	ctx context.Context,
+	cmd *cobra.Command,
+	client daemonCommandClient,
+	run apicore.Run,
+) error {
+	switch strings.TrimSpace(s.outputFormat) {
+	case string(core.OutputFormatJSON):
+		return s.streamDaemonWorkflowEvents(ctx, cmd.OutOrStdout(), client, run.RunID, false)
+	case string(core.OutputFormatRawJSON):
+		return s.streamDaemonWorkflowEvents(ctx, cmd.OutOrStdout(), client, run.RunID, true)
+	default:
+		return handleStartedTaskRun(ctx, cmd, client, run)
+	}
 }
 
 func (s *commandState) runParallelTaskDryPlan(
@@ -518,6 +542,9 @@ func (s *commandState) buildTaskRunRuntimeOverrides(cmd *cobra.Command) (json.Ra
 	})
 	set(commandFlagChanged(cmd, "verify-command") || s.verificationCommand != "", func() {
 		overrides.VerificationCommand = stringPointer(s.verificationCommand)
+	})
+	set(commandFlagChanged(cmd, "format"), func() {
+		overrides.OutputFormat = stringPointer(s.outputFormat)
 	})
 	set(commandFlagChanged(cmd, "ide"), func() { overrides.IDE = stringPointer(s.ide) })
 	set(commandFlagChanged(cmd, "model"), func() { overrides.Model = stringPointer(s.model) })

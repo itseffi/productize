@@ -24,6 +24,7 @@ Flags:
       --detach                           Start the run without attaching a client
       --dry-run                          Only generate prompts; do not run IDE tool
       --force                            Continue after task metadata validation fails in non-interactive mode
+      --format string                    Output format: text, json, or raw-json (default "text")
   -h, --help                             help for run
       --ide string                       ACP runtime to use. Built-in and enabled extension runtimes are validated against the active runtime catalog. (default "codex")
       --include-completed                Include completed tasks

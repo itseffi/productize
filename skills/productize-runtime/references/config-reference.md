@@ -34,6 +34,7 @@ Options specific to `productize tasks run`.
 | --- | --- | --- |
 | `concurrent` | int | Maximum dependency-ready tasks to execute concurrently; default `1`, must be positive |
 | `include_completed` | bool | Include tasks already marked as completed |
+| `output_format` | string | Output format: `text`, `json`, `raw-json` |
 | `task_runtime_rules` | `array<table>` | Type-scoped runtime overrides applied after `[defaults]` for `productize tasks run` |
 | `verify_command` | string | Optional shell command for integrated parallel-run verification |
 

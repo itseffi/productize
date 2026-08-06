@@ -98,6 +98,13 @@ func TestNewTasksRunCommandDefaultsAttachModeToAuto(t *testing.T) {
 	t.Parallel()
 
 	cmd := newTasksRunCommandWithDefaults(nil, defaultCommandStateDefaults())
+	formatFlag := cmd.Flags().Lookup("format")
+	if formatFlag == nil {
+		t.Fatal("expected --format flag")
+	}
+	if formatFlag.DefValue != string(core.OutputFormatText) {
+		t.Fatalf("expected --format default %q, got %q", core.OutputFormatText, formatFlag.DefValue)
+	}
 	flag := cmd.Flags().Lookup("attach")
 	if flag == nil {
 		t.Fatal("expected --attach flag")
