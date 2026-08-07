@@ -24,7 +24,7 @@ Key characteristics:
 The standard development pipeline follows these phases in order. Each phase produces artifacts consumed by the next.
 
 1. **Existing Project Onboarding** -- `productize onboard existing --agent <name>` resolves the repository root, inventories existing code and documentation, generates project knowledge, installs Productize, and registers the workspace.
-2. **Setup** (new repos or manual control) -- `productize setup` installs the skill catalog into explicitly selected target agents plus any setup assets shipped by enabled extensions.
+2. **Setup** (new repos or manual control) -- interactive `productize setup` selects one agent target. Repeated `--agent` flags explicitly install into several targets; `--all-agents` is the only all-target shortcut.
 3. **Ideation** (optional) -- install and enable the first-party `idea-forge` extension, run `productize setup`, then use `/idea-forge` to expand a raw idea into a structured, research-backed spec at `.productize/tasks/<slug>/_idea.md`.
 4. **Requirements** -- `/create-prd` creates a business-focused Product Requirements Document at `.productize/tasks/<slug>/_prd.md` with ADRs.
 5. **Technical Design** -- `/create-techspec` translates the PRD into a technical specification at `.productize/tasks/<slug>/_techspec.md` with ADRs.
@@ -71,7 +71,8 @@ For a detailed step-by-step walkthrough of each phase, read `references/workflow
 | **Setup & Config** | | |
 | `productize onboard existing` | Integrate an existing repository, install agent assets, and register it | `--agent`, `--dry-run`, `--skip-setup`, `--skip-register`, `--format` |
 | `productize init existing` | Create or refresh only `.productize/project/` knowledge docs | `--dry-run`, `--exclude`, `--force`, `--format` |
-| `productize setup` | Install core skills and enabled extension assets | `--agent`, `--skill`, `--global`, `--copy`, `--list`, `--all`, `--yes` |
+| `productize setup` | Install skills into one selected agent target by default | `--agent`, `--all-agents`, `--skill`, `--global`, `--copy`, `--list`, `--yes` |
+| `productize setup cleanup` | Safely remove old managed agent targets | `--keep-agent`, `--global`, `--dry-run`, `--yes`, `--format` |
 | `productize upgrade` | Update CLI to latest release | |
 | **Workflow Execution** | | |
 | `productize daemon` | Manage the home-scoped daemon lifecycle | `start`, `status`, `stop` |
@@ -281,7 +282,8 @@ Management: `productize ext list`, `productize ext inspect <name>`, `productize 
 ## Common Patterns
 
 - For an existing repository, run `productize onboard existing --agent <name>` before PRD creation.
-- Use `productize setup` separately for new repositories or manual installation control.
+- Use `productize setup` separately for new repositories or manual installation control. Select one agent unless multiple explicit targets are required.
+- Use `productize setup cleanup --keep-agent <name> --dry-run` when an older installation populated unwanted agent directories. Never delete drifted or unknown paths automatically.
 - Follow the pipeline in order: onboarding (existing repos) -> idea (optional) -> PRD -> TechSpec -> Tasks -> Execution -> Review -> Fix.
 - Configure workspace defaults in `.productize/config.toml` to reduce repetitive CLI flags.
 - Run `productize tasks validate --name <slug>` before `productize tasks run` to catch metadata issues early.

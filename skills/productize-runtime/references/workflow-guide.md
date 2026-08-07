@@ -5,7 +5,7 @@ End-to-end walkthrough of the Productize development pipeline from setup through
 ## Prerequisites
 
 1. **Install Productize.** Ensure the `productize` binary is available in the system PATH.
-2. **Onboard an existing project.** Run `productize onboard existing --agent codex`; this includes project-scoped setup. For a new repository or manual installation control, run `productize setup --agent codex` instead.
+2. **Onboard an existing project.** Run `productize onboard existing --agent codex`; this includes project-scoped setup. For a new repository or manual installation control, run `productize setup --agent codex` instead. Interactive setup/onboarding selects one agent; repeat `--agent` only when several targets are intentional.
 3. **Install optional ideation extension when needed.** To use `/idea-forge`, run `productize ext install --yes itseffi/productize --remote github --ref <tag> --subdir extensions/idea-forge`, then `productize ext enable idea-forge`, then `productize setup` again.
 4. **Configure workspace (optional).** Create `.productize/config.toml` to set default IDE, model, and other preferences. Read `config-reference.md` for all fields.
 

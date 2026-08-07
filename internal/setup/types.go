@@ -119,6 +119,7 @@ type VerifyConfig struct {
 
 	AgentName  string
 	SkillNames []string
+	ScopeHint  InstallScope
 }
 
 // SkillDrift describes how an installed skill differs from the bundled version.
@@ -197,6 +198,7 @@ func (r VerifyResult) HasDrift() bool {
 type PreviewItem struct {
 	Skill         Skill
 	Agent         Agent
+	AgentNames    []string
 	CanonicalPath string
 	TargetPath    string
 	WillOverwrite bool
@@ -222,6 +224,7 @@ type SuccessItem struct {
 	Skill         Skill
 	Agent         Agent
 	Path          string
+	TargetPath    string
 	CanonicalPath string
 	Mode          InstallMode
 	SymlinkFailed bool

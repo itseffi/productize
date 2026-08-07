@@ -78,7 +78,8 @@ func newSetupCommand(_ *kernel.Dispatcher) *cobra.Command {
 		Long: `Install Productize's full bundled skill catalog, any additional skills shipped by
 enabled extensions, and reusable agents in either the project or user scope selected during setup.
 
-The command can run interactively or entirely from flags.`,
+Interactive setup selects one agent target. Use repeated --agent flags for multiple targets,
+or --all-agents to install into every supported target.`,
 		Example: `  productize setup
   productize setup --list
   productize setup --doctor --agent codex --format json
@@ -89,7 +90,7 @@ The command can run interactively or entirely from flags.`,
 		RunE: state.run,
 	}
 
-	cmd.Flags().StringSliceVarP(&state.agentNames, "agent", "a", nil, "Target agent/editor name (repeatable)")
+	cmd.Flags().StringArrayVarP(&state.agentNames, "agent", "a", nil, "Target one agent/editor name per occurrence")
 	cmd.Flags().StringSliceVarP(&state.skillNames, "skill", "s", nil, "Setup skill name to install (repeatable)")
 	cmd.Flags().BoolVarP(&state.global, "global", "g", false, "Install to the user directory instead of the project")
 	cmd.Flags().BoolVar(&state.copy, "copy", false, "Copy files instead of symlinking to agent directories")
@@ -98,10 +99,12 @@ The command can run interactively or entirely from flags.`,
 	cmd.Flags().BoolVarP(&state.yes, "yes", "y", false, "Skip confirmation prompts")
 	cmd.Flags().BoolVar(&state.coreOnly, "core-only", false, "Install only core workflow, lifecycle, and gate skills")
 	cmd.Flags().BoolVar(&state.noTactical, "no-tactical", false, "Alias for --core-only")
-	cmd.Flags().BoolVar(&state.allAgents, "all-agents", false, "Install to every supported agent/editor destination")
+	cmd.Flags().
+		BoolVar(&state.allAgents, "all-agents", false, "Explicitly install to every supported agent/editor destination")
 	cmd.Flags().StringVar(&state.format, "format", "text", "Output format for --doctor: text or json")
 	cmd.Flags().
 		BoolVar(&state.all, "all", false, "Deprecated: setup installs all skills by default; also skips prompts")
+	cmd.AddCommand(newSetupCleanupCommand())
 	return cmd
 }
 
@@ -121,6 +124,9 @@ func newSetupCommandState() *setupCommandState {
 func (s *setupCommandState) run(cmd *cobra.Command, _ []string) error {
 	ctx, stop := signalCommandContext(cmd)
 	defer stop()
+	if err := validateAgentTargetFlags("--agent", s.agentNames, s.allAgents); err != nil {
+		return err
+	}
 
 	resolver := s.resolverOptions()
 	catalog, err := s.loadCatalog(ctx, resolver)
@@ -159,7 +165,11 @@ func (s *setupCommandState) run(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	printSetupWarnings(cmd, catalog.Conflicts)
-	if err := s.confirmPlan(cmd, previews, reusableAgentPreviews, cfg.Global, cfg.Mode); err != nil {
+	summary, err := buildSetupDirectorySummary(resolver, cfg, supportedAgents, previews, reusableAgentPreviews)
+	if err != nil {
+		return err
+	}
+	if err := s.confirmPlan(cmd, summary); err != nil {
 		return err
 	}
 
@@ -176,7 +186,35 @@ func (s *setupCommandState) run(cmd *cobra.Command, _ []string) error {
 	if _, err := setup.WriteSkillsCatalog(resolver, cfg.Global, catalog.Skills); err != nil {
 		return fmt.Errorf("write setup skills catalog: %w", err)
 	}
+	s.printOptionalCleanupAction(cmd, resolver, catalog.Skills, cfg)
 	return nil
+}
+
+func (s *setupCommandState) printOptionalCleanupAction(
+	cmd *cobra.Command,
+	resolver setup.ResolverOptions,
+	skills []setup.Skill,
+	cfg setup.InstallConfig,
+) {
+	plan, err := setup.PlanCleanup(setup.CleanupConfig{
+		ResolverOptions: resolver,
+		Skills:          skills,
+		KeepAgentNames:  cfg.AgentNames,
+		Global:          cfg.Global,
+		DryRun:          true,
+	})
+	if err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: inspect old setup targets: %v\n", err)
+		return
+	}
+	if !plan.HasManagedTargets {
+		return
+	}
+	fmt.Fprintf(
+		cmd.OutOrStdout(),
+		"Optional cleanup: %s\n",
+		setupCleanupApplyCommand(cfg.AgentNames, cfg.Global),
+	)
 }
 
 func (s *setupCommandState) prepareRunMode() error {
@@ -187,6 +225,9 @@ func (s *setupCommandState) prepareRunMode() error {
 		return errors.New(
 			"productize setup --all no longer selects every agent; pass --agent <name> or --all-agents explicitly",
 		)
+	}
+	if s.allAgents && len(s.agentNames) > 0 {
+		return errors.New("use only one of --agent or --all-agents")
 	}
 	if s.yes && len(s.agentNames) == 0 && !s.allAgents {
 		return errors.New(
@@ -279,16 +320,15 @@ func (s *setupCommandState) buildInstallPlan(
 
 func (s *setupCommandState) confirmPlan(
 	cmd *cobra.Command,
-	previews []setup.PreviewItem,
-	reusableAgentPreviews []setup.ReusableAgentPreviewItem,
-	global bool,
-	mode setup.InstallMode,
+	summary setupDirectorySummary,
 ) error {
 	if s.yes {
 		return nil
 	}
 
-	printPreviewSummary(cmd, previews, reusableAgentPreviews, global, mode)
+	if err := printSetupDirectorySummary(cmd.OutOrStdout(), summary, ""); err != nil {
+		return fmt.Errorf("write setup directory summary: %w", err)
+	}
 	confirmed, err := confirmSetup(cmd)
 	if err != nil {
 		return err
@@ -366,13 +406,33 @@ func (s *setupCommandState) resolveAgentSelection(
 		return agentNames(supported), nil
 	}
 	if s.yes {
-		if len(detected) == 0 {
-			return nil, errors.New("no agents detected; rerun with --agent or use interactive mode")
-		}
-		return agentNames(detected), nil
+		return nil, errors.New("no agent target selected; rerun with --agent or --all-agents")
 	}
 
-	preselected := defaultAgentSelection(supported, detected)
+	selected, err := selectInteractiveAgent(
+		cmd,
+		supported,
+		detected,
+		"Target Agent",
+		"Choose one editor/agent. Use repeated --agent flags for multiple targets",
+	)
+	if err != nil {
+		return nil, fmt.Errorf("select target agent: %w", err)
+	}
+	return []string{selected}, nil
+}
+
+func selectInteractiveAgent(
+	cmd *cobra.Command,
+	supported []setup.Agent,
+	detected []setup.Agent,
+	title string,
+	description string,
+) (string, error) {
+	preselected := ""
+	if len(detected) == 1 {
+		preselected = detected[0].Name
+	}
 	options := make([]promptOption, 0, len(supported))
 	for _, agent := range supported {
 		scopeHint := agent.ProjectRootDir
@@ -383,17 +443,17 @@ func (s *setupCommandState) resolveAgentSelection(
 		options = append(options, promptOption{Label: label, Value: agent.Name})
 	}
 
-	selected, err := newPromptSession(cmd).selectMany(
-		"Target Agents",
-		"Select the editors/agents where Productize should install skills",
+	selected, err := newPromptSession(cmd).selectOne(
+		title,
+		description,
 		options,
 		preselected,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("select target agents: %w", err)
+		return "", err
 	}
-	if len(selected) == 0 {
-		return nil, errors.New("select at least one agent")
+	if selected == "" {
+		return "", errors.New("select one agent")
 	}
 	return selected, nil
 }
@@ -558,87 +618,6 @@ func printSetupWarnings(cmd *cobra.Command, conflicts []setup.CatalogConflict) {
 	for i := range conflicts {
 		fmt.Fprintf(w, "  %s  %s\n", styles.warn.Render("!"), formatSetupCatalogConflict(conflicts[i]))
 	}
-}
-
-func printPreviewSummary(
-	cmd *cobra.Command,
-	previews []setup.PreviewItem,
-	reusableAgentPreviews []setup.ReusableAgentPreviewItem,
-	global bool,
-	mode setup.InstallMode,
-) {
-	if len(previews) == 0 && len(reusableAgentPreviews) == 0 {
-		return
-	}
-	styles := newCLIChromeStyles()
-
-	cwd, homeDir := displayRoots()
-
-	w := cmd.OutOrStdout()
-	fmt.Fprintln(w, styles.sectionTitle.Render("Installation Summary"))
-	fmt.Fprintln(w)
-
-	fmt.Fprintf(w, "  %s  %s\n", styles.label.Render("Scope "), styles.value.Render(scopeLabel(global)))
-	fmt.Fprintf(w, "  %s  %s\n", styles.label.Render("Method"), styles.value.Render(string(mode)))
-	fmt.Fprintln(w)
-	fmt.Fprintln(w, styles.separator.Render("  "+strings.Repeat("─", 50)))
-	fmt.Fprintln(w)
-
-	maxSkillLen := 0
-	maxAgentLen := 0
-	for i := range previews {
-		if len(previews[i].Skill.Name) > maxSkillLen {
-			maxSkillLen = len(previews[i].Skill.Name)
-		}
-		if len(previews[i].Agent.DisplayName) > maxAgentLen {
-			maxAgentLen = len(previews[i].Agent.DisplayName)
-		}
-	}
-
-	for i := range previews {
-		preview := &previews[i]
-		name := styles.skill.Render(padRight(preview.Skill.Name, maxSkillLen))
-		arrow := styles.arrow.Render("->")
-		agent := styles.agent.Render(padRight(preview.Agent.DisplayName, maxAgentLen))
-		path := styles.path.Render(shortenPath(preview.TargetPath, cwd, homeDir))
-
-		line := fmt.Sprintf("    %s  %s  %s  %s", name, arrow, agent, path)
-
-		if mode == setup.InstallModeSymlink && !sameInstallPath(preview.CanonicalPath, preview.TargetPath) {
-			via := styles.path.Render("via " + shortenPath(preview.CanonicalPath, cwd, homeDir))
-			line += "  " + via
-		}
-		if preview.WillOverwrite {
-			line += "  " + styles.warn.Render("[overwrite]")
-		}
-		fmt.Fprintln(w, line)
-	}
-
-	if len(reusableAgentPreviews) > 0 {
-		fmt.Fprintln(w)
-		fmt.Fprintln(w, styles.sectionTitle.Render(reusableAgentSectionTitle(global)))
-		fmt.Fprintln(w)
-
-		maxReusableAgentLen := 0
-		for i := range reusableAgentPreviews {
-			if len(reusableAgentPreviews[i].ReusableAgent.Name) > maxReusableAgentLen {
-				maxReusableAgentLen = len(reusableAgentPreviews[i].ReusableAgent.Name)
-			}
-		}
-
-		for i := range reusableAgentPreviews {
-			preview := &reusableAgentPreviews[i]
-			name := styles.agent.Render(padRight(preview.ReusableAgent.Name, maxReusableAgentLen))
-			path := styles.path.Render(shortenPath(preview.TargetPath, cwd, homeDir))
-
-			line := fmt.Sprintf("    %s  %s", name, path)
-			if preview.WillOverwrite {
-				line += "  " + styles.warn.Render("[overwrite]")
-			}
-			fmt.Fprintln(w, line)
-		}
-	}
-	fmt.Fprintln(w)
 }
 
 func printInstallResult(cmd *cobra.Command, result *setup.Result) {
@@ -953,23 +932,19 @@ func setupAssetSourceLabel(origin setup.AssetOrigin, extensionSource string, ext
 	return strings.Join(parts, ":")
 }
 
-func defaultAgentSelection(supported []setup.Agent, detected []setup.Agent) []string {
-	if len(detected) > 0 {
-		return agentNames(detected)
+func validateAgentTargetFlags(flagName string, names []string, allAgents bool) error {
+	if allAgents && len(names) > 0 {
+		return fmt.Errorf("use only one of %s or --all-agents", flagName)
 	}
-
-	defaults := []string{"codex", "claude-code", "cursor", "droid"}
-	selected := make([]string, 0, len(defaults))
-	for _, name := range defaults {
-		for _, agent := range supported {
-			if agent.Name == name {
-				selected = append(selected, name)
-				break
-			}
+	for _, name := range names {
+		if strings.Contains(name, ",") {
+			return fmt.Errorf(
+				"%s accepts one agent per occurrence; use %s codex %s claude-code",
+				flagName,
+				flagName,
+				flagName,
+			)
 		}
-	}
-	if len(selected) > 0 {
-		return selected
 	}
 	return nil
 }

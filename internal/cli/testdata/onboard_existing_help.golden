@@ -1,0 +1,30 @@
+Deterministically inspect an existing repository, generate Productize project
+knowledge, install Productize setup assets for one interactively selected agent (or explicit
+repeated --agent targets), and register the workspace.
+
+Usage:
+  productize onboard existing [path] [flags]
+
+Examples:
+  productize onboard existing
+  productize onboard existing ../my-app --agent codex --yes
+  productize onboard existing --all-agents --yes
+  productize onboard existing --skip-setup --dry-run
+  productize onboard existing --agent codex --format json --yes
+
+Flags:
+  -a, --agent stringArray   Target one agent/editor name per occurrence
+      --all-agents          Explicitly install to every supported agent/editor destination
+      --copy                Copy setup assets instead of symlinking them
+      --core-only           Install only core Productize skills
+      --dry-run             Preview onboarding without any mutations
+      --exclude strings     Exclude a repository path pattern (repeatable)
+      --force               Overwrite unmarked generated project knowledge targets
+      --format string       Output format: text or json (default "text")
+  -g, --global              Install setup assets in the user scope
+  -h, --help                help for existing
+      --name string         Operator-facing workspace name
+      --no-tactical         Alias for --core-only
+      --skip-register       Skip daemon startup and workspace registration
+      --skip-setup          Skip Productize setup asset installation
+  -y, --yes                 Skip the combined confirmation prompt

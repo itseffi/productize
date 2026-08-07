@@ -27,8 +27,8 @@ code, documentation, or conventions.
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
 | `[path]` | string | discovered project root | Explicit repository or subproject root |
-| `--agent`, `-a` | string[] | | Target agent/editor name; repeatable |
-| `--all-agents` | bool | false | Install for every supported agent/editor |
+| `--agent`, `-a` | string[] | | One target agent/editor per occurrence; repeat for several |
+| `--all-agents` | bool | false | Explicitly install for every supported agent/editor |
 | `--global`, `-g` | bool | false | Install agent assets in user scope |
 | `--copy` | bool | false | Copy rather than symlink installed assets |
 | `--core-only` | bool | false | Install only core workflow skills |
@@ -88,7 +88,7 @@ Install the Productize skill catalog into explicitly selected target agents plus
 
 | Flag | Type | Default | Description |
 | --- | --- | --- | --- |
-| `--agent`, `-a` | string[] | | Target agent/editor name (repeatable) |
+| `--agent`, `-a` | string[] | | One target agent/editor per occurrence (repeatable) |
 | `--skill`, `-s` | string[] | | Setup skill name to install (repeatable) |
 | `--global`, `-g` | bool | false | Install to user directory instead of project |
 | `--copy` | bool | false | Copy files instead of symlinking |
@@ -96,7 +96,7 @@ Install the Productize skill catalog into explicitly selected target agents plus
 | `--doctor` | bool | false | Inspect setup targets and drift without installing |
 | `--format` | string | text | Output format for `--doctor`: text or json |
 | `--yes`, `-y` | bool | false | Skip confirmation prompts |
-| `--all-agents` | bool | false | Install to every supported agent/editor destination |
+| `--all-agents` | bool | false | Explicitly install to every supported agent/editor destination |
 | `--all` | bool | false | Deprecated: setup installs all skills by default; also skips prompts only when an agent target is explicit |
 
 ```
@@ -111,6 +111,29 @@ productize setup --agent cursor --global --copy --yes
 Non-interactive setup requires an explicit target via `--agent <name>` or
 `--all-agents` so Productize does not install into multiple agent directories
 without clear user intent.
+
+Interactive setup selects one agent. A default exists only when exactly one
+agent is detected. Repeated `--agent` flags are required for multiple targets;
+comma-separated lists are rejected, and `--agent` cannot be combined with
+`--all-agents`. OpenCode and Codex share `.agents/skills`; Claude Code uses
+`.claude/skills`. Confirmation lists exact unique directories before writes.
+
+### `productize setup cleanup`
+
+Conservatively remove old Productize-managed agent skill targets while retaining
+one or more desired agents.
+
+| Flag | Type | Default | Description |
+| --- | --- | --- | --- |
+| `--keep-agent` | string[] | | Agent target to retain; repeatable |
+| `--global`, `-g` | bool | false | Clean global instead of project targets |
+| `--dry-run` | bool | false | Preview without mutations |
+| `--yes`, `-y` | bool | false | Skip the cleanup confirmation |
+| `--format` | string | text | Output format: text or json |
+
+Cleanup removes only manifest-owned content matching its installed checksum, or
+legacy Productize symlinks/exact copies. It preserves drifted, unknown, and
+user-owned content for review. It never removes shared `.productize` metadata.
 
 ### `productize upgrade`
 

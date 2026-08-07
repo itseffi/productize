@@ -61,6 +61,7 @@ func Preview(cfg InstallConfig) ([]PreviewItem, error) {
 	}
 
 	items := make([]PreviewItem, 0, len(selectedSkills)*len(selectedAgents))
+	itemIndexes := make(map[string]int, len(selectedSkills)*len(selectedAgents))
 	for i := range selectedSkills {
 		for j := range selectedAgents {
 			canonicalPath, targetPath, err := resolveInstallPaths(
@@ -78,9 +79,10 @@ func Preview(cfg InstallConfig) ([]PreviewItem, error) {
 				willOverwrite = true
 			}
 
-			items = append(items, PreviewItem{
+			items = appendDeduplicatedPreview(items, itemIndexes, PreviewItem{
 				Skill:         selectedSkills[i],
 				Agent:         selectedAgents[j],
+				AgentNames:    []string{selectedAgents[j].Name},
 				CanonicalPath: canonicalPath,
 				TargetPath:    targetPath,
 				WillOverwrite: willOverwrite,
@@ -89,6 +91,20 @@ func Preview(cfg InstallConfig) ([]PreviewItem, error) {
 	}
 
 	return items, nil
+}
+
+func appendDeduplicatedPreview(
+	items []PreviewItem,
+	indexes map[string]int,
+	item PreviewItem,
+) []PreviewItem {
+	key := item.Skill.Name + "\x00" + filepath.Clean(item.TargetPath)
+	if index, ok := indexes[key]; ok {
+		items[index].AgentNames = append(items[index].AgentNames, item.Agent.Name)
+		return items
+	}
+	indexes[key] = len(items)
+	return append(items, item)
 }
 
 // Install materializes bundled skills for the selected agents.
@@ -132,10 +148,11 @@ func installPreviewItem(bundle fs.FS, item *PreviewItem, mode InstallMode) (*Suc
 			return nil, newFailure(item, mode, item.TargetPath, err)
 		}
 		return &SuccessItem{
-			Skill: item.Skill,
-			Agent: item.Agent,
-			Path:  item.TargetPath,
-			Mode:  mode,
+			Skill:      item.Skill,
+			Agent:      item.Agent,
+			Path:       item.TargetPath,
+			TargetPath: item.TargetPath,
+			Mode:       mode,
 		}, nil
 	case InstallModeSymlink:
 		if err := cleanAndCreateDirectory(item.CanonicalPath); err != nil {
@@ -160,6 +177,7 @@ func installPreviewItem(bundle fs.FS, item *PreviewItem, mode InstallMode) (*Suc
 				Skill:         item.Skill,
 				Agent:         item.Agent,
 				Path:          item.TargetPath,
+				TargetPath:    item.TargetPath,
 				CanonicalPath: item.CanonicalPath,
 				Mode:          mode,
 				SymlinkFailed: true,
@@ -174,6 +192,7 @@ func installPreviewItem(bundle fs.FS, item *PreviewItem, mode InstallMode) (*Suc
 			Skill:         item.Skill,
 			Agent:         item.Agent,
 			Path:          path,
+			TargetPath:    item.TargetPath,
 			CanonicalPath: item.CanonicalPath,
 			Mode:          mode,
 		}, nil

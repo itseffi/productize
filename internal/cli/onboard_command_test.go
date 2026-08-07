@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -142,6 +144,32 @@ func TestApplyAdoptionResultPreservesAutomationSummary(t *testing.T) {
 
 	if result.Inventory.AutomationDetected != 4 {
 		t.Fatalf("AutomationDetected = %d, want 4", result.Inventory.AutomationDetected)
+	}
+}
+
+func TestOnboardNeedsReviewStillReportsOptionalSetupCleanup(t *testing.T) {
+	t.Parallel()
+
+	cleanupCommand := "productize setup cleanup --keep-agent codex --yes"
+	result := &onboardResult{
+		Status: onboardStatusNeedsReview,
+		Setup: onboardSetupStep{
+			Status:         onboardStepChanged,
+			CleanupCommand: cleanupCommand,
+		},
+		Diagnostics: []onboardDiagnostic{{
+			Code:        "knowledge_review",
+			Severity:    "warning",
+			Message:     "Review imported knowledge",
+			Remediation: "Review generated project knowledge",
+		}},
+	}
+	actions := nextOnboardActions(result)
+	if !slices.ContainsFunc(actions, func(action onboardNextAction) bool {
+		return action.Command == cleanupCommand && action.Description ==
+			"Optionally remove old Productize-managed agent targets"
+	}) {
+		t.Fatalf("optional cleanup action missing from needs-review result: %#v", actions)
 	}
 }
 
@@ -594,6 +622,16 @@ func TestOnboardExistingSetupDryRunApplyAndIdempotentRerun(t *testing.T) {
 	}
 	if dryRunResult.Setup.Status != onboardStepPlanned || dryRunResult.Setup.Changes == 0 {
 		t.Fatalf("unexpected setup dry-run result: %#v", dryRunResult.Setup)
+	}
+	summary := dryRunResult.Setup.DirectorySummary
+	if !reflect.DeepEqual(summary.SelectedAgents, []string{"Codex"}) ||
+		!reflect.DeepEqual(
+			summary.AgentSkillDirectories,
+			[]setupDirectoryEntry{{Path: ".agents/skills", Mode: "copy"}},
+		) ||
+		!slices.Contains(summary.SharedProductizeMetadata, ".productize/catalog") ||
+		len(summary.OtherAgentDirectories) != 0 || summary.SkillCount == 0 {
+		t.Fatalf("unexpected onboarding directory summary: %#v", summary)
 	}
 	wantFlags := " --agent 'codex' --copy --core-only --skip-register --format json --yes"
 	if len(dryRunResult.NextActions) != 1 ||

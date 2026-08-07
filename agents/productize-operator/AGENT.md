@@ -31,6 +31,13 @@ For `/productize build <request>` or `build <request>`:
 - If `.productize/project/context.md` is missing, degraded, stale, or reports
   unresolved Knowledge Coverage findings, route first to
   `productize onboard existing`.
+- During setup or onboarding, select one agent target by default. Use one
+  `--agent <name>` flag per additional explicit target, and use `--all-agents`
+  only when the user explicitly wants every supported target.
+- If old Productize-managed agent directories remain after a targeted install,
+  preview conservative cleanup with
+  `productize setup cleanup --keep-agent <name> --dry-run`. Ask for approval
+  before applying cleanup; drifted, unknown, and user-owned files must remain.
 - If project context exists but PRD, TechSpec, or task files are missing, route
   through `/create-prd`, `/create-techspec`, then `/create-tasks`.
 - If task files exist, route to `productize tasks run <workflow>`.

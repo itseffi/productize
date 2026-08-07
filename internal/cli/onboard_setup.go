@@ -20,6 +20,8 @@ type onboardSetupApplyPlan struct {
 	catalog           setup.EffectiveCatalog
 	config            setup.InstallConfig
 	doctor            setupDoctorReport
+	summary           setupDirectorySummary
+	cleanupCommand    string
 	catalogNeedsWrite bool
 }
 
@@ -36,7 +38,7 @@ func buildOnboardSetupPlan(
 	state.allAgents = options.allAgents
 	state.coreOnly = options.coreOnly
 	state.noTactical = options.noTactical
-	state.yes = options.yes || options.dryRun || options.format == operatorOutputFormatJSON
+	state.yes = options.yes || !options.interactive || options.format == operatorOutputFormatJSON
 
 	resolver := currentResolverOptions()
 	resolver.CWD = root
@@ -48,7 +50,7 @@ func buildOnboardSetupPlan(
 	if err != nil {
 		return onboardSetupPlan{}, fmt.Errorf("load setup agents: %w", err)
 	}
-	cfg, _, _, err := state.buildInstallPlan(cmd, catalog, resolver, supported, detected)
+	cfg, previews, reusablePreviews, err := state.buildInstallPlan(cmd, catalog, resolver, supported, detected)
 	if err != nil {
 		return onboardSetupPlan{}, &onboardSelectionError{err: err}
 	}
@@ -68,6 +70,12 @@ func buildOnboardSetupPlan(
 	if err != nil {
 		return onboardSetupPlan{}, fmt.Errorf("inspect setup targets: %w", err)
 	}
+	summary, err := buildSetupDirectorySummary(resolver, cfg, supported, previews, reusablePreviews)
+	if err != nil {
+		return onboardSetupPlan{}, fmt.Errorf("summarize setup directories: %w", err)
+	}
+	cleanupCommand, cleanupDiagnostics := inspectOnboardSetupCleanup(resolver, catalog.Skills, cfg)
+	diagnostics := append(onboardSetupDiagnostics(doctor.Warnings), cleanupDiagnostics...)
 	catalogCurrent, err := onboardSetupCatalogCurrent(doctor.CatalogPath, catalog.Skills)
 	if err != nil {
 		return onboardSetupPlan{}, fmt.Errorf("inspect setup catalog: %w", err)
@@ -79,14 +87,42 @@ func buildOnboardSetupPlan(
 		catalog:           catalog,
 		config:            cfg,
 		doctor:            doctor,
+		summary:           summary,
+		cleanupCommand:    cleanupCommand,
 		catalogNeedsWrite: !catalogCurrent,
 	}
 	step := applyPlan.step(true)
 	return onboardSetupPlan{
 		Step:        step,
-		Diagnostics: onboardSetupDiagnostics(doctor.Warnings),
+		Diagnostics: diagnostics,
 		apply:       applyPlan.apply,
 	}, nil
+}
+
+func inspectOnboardSetupCleanup(
+	resolver setup.ResolverOptions,
+	skills []setup.Skill,
+	cfg setup.InstallConfig,
+) (string, []onboardDiagnostic) {
+	plan, err := setup.PlanCleanup(setup.CleanupConfig{
+		ResolverOptions: resolver,
+		Skills:          skills,
+		KeepAgentNames:  cfg.AgentNames,
+		Global:          cfg.Global,
+		DryRun:          true,
+	})
+	if err != nil {
+		return "", []onboardDiagnostic{{
+			Code:        "setup_cleanup_inspection_failed",
+			Severity:    "info",
+			Message:     err.Error(),
+			Remediation: "Run productize setup cleanup separately after onboarding",
+		}}
+	}
+	if plan.HasManagedTargets {
+		return setupCleanupApplyCommand(cfg.AgentNames, cfg.Global), nil
+	}
+	return "", nil
 }
 
 func (p onboardSetupApplyPlan) step(preflight bool) onboardSetupStep {
@@ -114,6 +150,8 @@ func (p onboardSetupApplyPlan) step(preflight bool) onboardSetupStep {
 		ReusableAgentTargets: len(p.doctor.ReusableAgentTargets),
 		Changes:              changes,
 		OverwriteTargets:     overwriteTargets,
+		DirectorySummary:     p.summary,
+		CleanupCommand:       p.cleanupCommand,
 	}
 }
 
@@ -151,7 +189,11 @@ func (p onboardSetupApplyPlan) installChangedSkills() error {
 		if target.State == string(setup.VerifyStateCurrent) {
 			continue
 		}
-		agentsBySkill[target.Name] = append(agentsBySkill[target.Name], target.AgentName)
+		agentNames := target.AgentNames
+		if len(agentNames) == 0 {
+			agentNames = []string{target.AgentName}
+		}
+		agentsBySkill[target.Name] = append(agentsBySkill[target.Name], agentNames...)
 	}
 	names := sortedMapKeys(agentsBySkill)
 	for _, name := range names {
@@ -161,6 +203,7 @@ func (p onboardSetupApplyPlan) installChangedSkills() error {
 		}
 		agents := agentsBySkill[name]
 		sort.Strings(agents)
+		agents = slices.Compact(agents)
 		_, failures, err := p.state.installSkills(
 			p.resolver,
 			[]setup.Skill{skill},

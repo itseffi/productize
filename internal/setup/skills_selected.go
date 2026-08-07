@@ -24,6 +24,7 @@ func PreviewSelectedSkills(
 	}
 
 	items := make([]PreviewItem, 0, len(skills)*len(selectedAgents))
+	itemIndexes := make(map[string]int, len(skills)*len(selectedAgents))
 	for i := range skills {
 		for j := range selectedAgents {
 			canonicalPath, targetPath, err := resolveInstallPaths(skills[i], selectedAgents[j], env, global)
@@ -36,9 +37,10 @@ func PreviewSelectedSkills(
 				willOverwrite = true
 			}
 
-			items = append(items, PreviewItem{
+			items = appendDeduplicatedPreview(items, itemIndexes, PreviewItem{
 				Skill:         skills[i],
 				Agent:         selectedAgents[j],
+				AgentNames:    []string{selectedAgents[j].Name},
 				CanonicalPath: canonicalPath,
 				TargetPath:    targetPath,
 				WillOverwrite: willOverwrite,
@@ -87,6 +89,11 @@ func InstallSelectedSkills(
 			continue
 		}
 		successes = append(successes, *success)
+	}
+	if len(successes) > 0 {
+		if err := RecordSkillOwnership(options, global, mode, previews, successes); err != nil {
+			return successes, failures, err
+		}
 	}
 
 	return successes, failures, nil
