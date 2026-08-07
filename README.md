@@ -65,7 +65,24 @@ the lower-level setup command:
 ```bash
 productize setup --agent codex
 productize setup --agent claude --agent codex --yes
+productize setup --all-agents --yes
 ```
+
+Interactive setup chooses exactly one agent. Selecting OpenCode or Codex writes
+skills only to `.agents/skills`; selecting Claude Code writes only to
+`.claude/skills`. Repeat `--agent` to target several agents. Installing into every
+supported agent directory requires the explicit `--all-agents` flag. Before
+confirmation, Productize shows the exact unique directories it will modify.
+
+If an older setup populated unwanted agent directories, preview and remove only
+Productize-managed copies or symlinks while retaining the agent you use:
+
+```bash
+productize setup cleanup --keep-agent opencode --dry-run
+productize setup cleanup --keep-agent opencode --yes
+```
+
+Cleanup preserves drifted, unknown, and user-owned files for manual review.
 
 ### 3. Run the lifecycle
 
@@ -117,7 +134,7 @@ That's the whole loop. The rest of this README is reference.
 
 ### Skills & the catalog
 
-Skills are self-contained Markdown bundles (`SKILL.md` + optional `references/`, `templates/`, `agents/`). Productize ships hundreds of them, embedded in the binary. `setup` resolves an **effective catalog** (bundled skills + any extensions, with conflicts resolved core-first) and writes it to `~/.productize/catalog/skills.json` (or `.productize/catalog/skills.json` for a single project).
+Skills are self-contained Markdown bundles (`SKILL.md` + optional `references/`, `templates/`, `agents/`). Productize ships hundreds of them, embedded in the binary. `setup` resolves an **effective catalog** (bundled skills + any extensions, with conflicts resolved core-first), installs it into one selected agent target by default, and writes it to `~/.productize/catalog/skills.json` (or `.productize/catalog/skills.json` for a single project). Cleanup-only ownership checksums live beside it in `setup-ownership.json`; that manifest is metadata, not another skill store.
 
 Skills are organized by a `tier:` frontmatter field:
 
@@ -202,8 +219,9 @@ productize runs watch <run-id>     # stream a running job
 |---------|--------------|
 | `productize onboard existing` | Inventory an existing repo, generate knowledge, install skills, and register the workspace. |
 | `productize init existing` | Create or refresh only `.productize/project/` knowledge docs. |
-| `productize setup` | Install the skill catalog and reusable agents into your AI agent(s). |
+| `productize setup` | Install the skill catalog and reusable agents into one selected agent target. |
 | `productize setup --doctor` | Inspect setup targets, paths, and drift without installing. |
+| `productize setup cleanup` | Safely remove old Productize-managed agent targets while retaining selected agents. |
 | `productize exec [prompt]` | Run one ad-hoc prompt through an ACP runtime (headless). |
 | `productize tasks run <slug>` | Execute a task workflow via the daemon. |
 | `productize tasks validate` | Validate task-workflow metadata. |
@@ -275,10 +293,10 @@ See [docs/configuration.md](docs/configuration.md) for every key.
 ├── project/                  ├── daemon/daemon.sock
 │   ├── context.md            ├── db/global.db
 │   ├── conventions.md        ├── catalog/skills.json
-│   ├── architecture.md       ├── runs/
-│   ├── decisions.md          ├── logs/
-│   ├── constraints.md        └── agents/
-│   └── manual.md (optional)
+│   ├── architecture.md       ├── catalog/setup-ownership.json
+│   ├── decisions.md          ├── runs/
+│   ├── constraints.md        ├── logs/
+│   └── manual.md (optional)  └── agents/
 ├── tasks/<slug>/
 │   ├── _prd.md
 │   ├── _techspec.md
@@ -286,6 +304,7 @@ See [docs/configuration.md](docs/configuration.md) for every key.
 │   ├── reviews-001/
 │   └── adrs/
 ├── catalog/skills.json
+├── catalog/setup-ownership.json
 └── tasks/_archived/
 ```
 

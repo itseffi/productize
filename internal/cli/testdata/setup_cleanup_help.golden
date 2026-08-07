@@ -1,0 +1,18 @@
+Inspect every non-retained agent skill directory and remove only Productize-managed
+symlinks or byte-identical copies. Drifted, unknown, and user-owned content is preserved for review.
+
+Usage:
+  productize setup cleanup [flags]
+
+Examples:
+  productize setup cleanup --keep-agent opencode
+  productize setup cleanup --keep-agent codex --keep-agent claude-code --yes
+  productize setup cleanup --keep-agent codex --dry-run --format json
+
+Flags:
+      --dry-run                  Preview cleanup without removing files
+      --format string            Output format: text or json (default "text")
+  -g, --global                   Clean user-scoped agent skill directories
+  -h, --help                     help for cleanup
+      --keep-agent stringArray   Agent target to retain (repeatable)
+  -y, --yes                      Skip the cleanup confirmation prompt

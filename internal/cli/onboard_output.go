@@ -58,6 +58,9 @@ func writeOnboardText(out io.Writer, result *onboardResult) error {
 			}
 		}
 	}
+	if err := printSetupDirectorySummary(out, result.Setup.DirectorySummary, ""); err != nil {
+		return fmt.Errorf("write onboarding setup directory summary: %w", err)
+	}
 	if err := writeOnboardDiagnostics(out, result.Diagnostics); err != nil {
 		return err
 	}
@@ -141,6 +144,9 @@ func printOnboardPlan(cmd *cobra.Command, result *onboardResult) error {
 		if _, err := fmt.Fprintln(out, line); err != nil {
 			return fmt.Errorf("write onboarding plan: %w", err)
 		}
+	}
+	if err := printSetupDirectorySummary(out, result.Setup.DirectorySummary, "  "); err != nil {
+		return fmt.Errorf("write onboarding setup directory summary: %w", err)
 	}
 	if len(result.Setup.OverwriteTargets) > 0 {
 		if _, err := fmt.Fprintln(out, "  Setup overwrite targets:"); err != nil {

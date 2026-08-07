@@ -140,6 +140,50 @@ func TestVerifyFallsBackToGlobalScopeWhenProjectSkillsAreAbsent(t *testing.T) {
 	}
 }
 
+func TestVerifyScopeHintDoesNotLetProjectInstallSatisfyGlobalRequest(t *testing.T) {
+	t.Parallel()
+
+	bundle := newTestBundle(t, map[string]string{
+		"create-prd/SKILL.md": "---\nname: create-prd\ndescription: Create a PRD\n---\n",
+	})
+	projectDir := t.TempDir()
+	homeDir := t.TempDir()
+
+	_, err := Install(InstallConfig{
+		Bundle: bundle,
+		ResolverOptions: ResolverOptions{
+			CWD:     projectDir,
+			HomeDir: homeDir,
+		},
+		SkillNames: []string{"create-prd"},
+		AgentNames: []string{"codex"},
+		Mode:       InstallModeCopy,
+	})
+	if err != nil {
+		t.Fatalf("install project skills: %v", err)
+	}
+
+	result, err := Verify(VerifyConfig{
+		Bundle: bundle,
+		ResolverOptions: ResolverOptions{
+			CWD:     projectDir,
+			HomeDir: homeDir,
+		},
+		AgentName:  "codex",
+		SkillNames: []string{"create-prd"},
+		ScopeHint:  InstallScopeGlobal,
+	})
+	if err != nil {
+		t.Fatalf("verify global scope: %v", err)
+	}
+	if result.Scope != InstallScopeGlobal {
+		t.Fatalf("expected global scope from hint, got %q", result.Scope)
+	}
+	if !result.HasMissing() {
+		t.Fatal("expected missing global skill despite current project install")
+	}
+}
+
 func TestVerifyPrefersProjectScopeOverGlobalWhenProjectInstallIsPartial(t *testing.T) {
 	t.Parallel()
 

@@ -4,12 +4,126 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/itseffi/productize/internal/setup"
 	"github.com/spf13/cobra"
 )
+
+func TestInteractiveAgentSelectionUsesExactlyOneDefault(t *testing.T) {
+	t.Parallel()
+
+	supported := []setup.Agent{
+		{Name: "codex", DisplayName: "Codex", ProjectRootDir: ".agents/skills", Universal: true},
+		{Name: "claude-code", DisplayName: "Claude Code", ProjectRootDir: ".claude/skills"},
+	}
+	tests := []struct {
+		name     string
+		detected []setup.Agent
+		input    string
+		want     string
+		wantErr  string
+	}{
+		{
+			name:     "one detected agent is the only default",
+			detected: []setup.Agent{supported[0]},
+			input:    "\n",
+			want:     "codex",
+		},
+		{
+			name:     "several detected agents require a choice",
+			detected: supported,
+			input:    "\n",
+			wantErr:  "selection is required",
+		},
+		{
+			name:  "no detected agents require a choice",
+			input: "2\n",
+			want:  "claude-code",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cmd := &cobra.Command{Use: "setup"}
+			cmd.SetIn(strings.NewReader(tt.input))
+			cmd.SetOut(&bytes.Buffer{})
+			selected, err := selectInteractiveAgent(cmd, supported, tt.detected, "Target Agent", "Choose one")
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("selection error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("select interactive agent: %v", err)
+			}
+			if selected != tt.want {
+				t.Fatalf("selected agent = %q, want %q", selected, tt.want)
+			}
+		})
+	}
+}
+
+func TestSetupDirectorySummaryShowsOnlyUniqueSelectedDirectories(t *testing.T) {
+	t.Parallel()
+
+	workspaceRoot := t.TempDir()
+	homeDir := t.TempDir()
+	resolver := setup.ResolverOptions{CWD: workspaceRoot, HomeDir: homeDir}
+	supported, err := setup.SupportedAgents(resolver)
+	if err != nil {
+		t.Fatalf("list supported agents: %v", err)
+	}
+	previews, err := setup.PreviewSelectedSkills(
+		resolver,
+		[]setup.Skill{{Name: "productize", Directory: "productize", Origin: setup.AssetOriginBundled}},
+		[]string{"codex", "opencode"},
+		false,
+		setup.InstallModeCopy,
+	)
+	if err != nil {
+		t.Fatalf("preview shared setup targets: %v", err)
+	}
+	summary, err := buildSetupDirectorySummary(
+		resolver,
+		setup.InstallConfig{
+			ResolverOptions: resolver,
+			AgentNames:      []string{"codex", "opencode"},
+			Mode:            setup.InstallModeCopy,
+		},
+		supported,
+		previews,
+		[]setup.ReusableAgentPreviewItem{{
+			ReusableAgent: setup.ReusableAgent{Name: "architect-advisor"},
+			TargetPath:    filepath.Join(workspaceRoot, ".productize", "agents", "architect-advisor"),
+		}},
+	)
+	if err != nil {
+		t.Fatalf("build setup directory summary: %v", err)
+	}
+	var output bytes.Buffer
+	if err := printSetupDirectorySummary(&output, summary, ""); err != nil {
+		t.Fatalf("print setup directory summary: %v", err)
+	}
+	content := output.String()
+	for _, snippet := range []string{
+		"Selected agents:\n  Codex\n  OpenCode",
+		"Agent skill directories:\n  .agents/skills  copy",
+		"Shared Productize metadata:\n  .productize/agents\n  .productize/catalog",
+		"Other agent directories modified:\n  none",
+		"Skills: 1  Overwrites: 0  Method: copy  Reusable agents: 1",
+	} {
+		if !strings.Contains(content, snippet) {
+			t.Fatalf("summary missing %q\noutput:\n%s", snippet, content)
+		}
+	}
+	if strings.Contains(content, ".claude") || strings.Count(content, ".agents/skills") != 1 {
+		t.Fatalf("summary contains unselected or duplicate directories:\n%s", content)
+	}
+}
 
 func TestSetupHelpShowsSetupFlagsOnly(t *testing.T) {
 	t.Parallel()
@@ -655,5 +769,59 @@ func TestSetupDoctorTextReportsTargets(t *testing.T) {
 		if !strings.Contains(output.String(), snippet) {
 			t.Fatalf("expected setup doctor text to include %q\noutput:\n%s", snippet, output.String())
 		}
+	}
+}
+
+func TestSetupDoctorGlobalScopeDoesNotAcceptCurrentProjectInstall(t *testing.T) {
+	t.Parallel()
+
+	projectDir := t.TempDir()
+	homeDir := t.TempDir()
+	resolver := setup.ResolverOptions{CWD: projectDir, HomeDir: homeDir}
+	allSkills, err := setup.ListBundledSkills()
+	if err != nil {
+		t.Fatalf("list bundled skills: %v", err)
+	}
+	selectedSkills, err := setup.SelectSkills(allSkills, []string{"productize"})
+	if err != nil {
+		t.Fatalf("select productize skill: %v", err)
+	}
+	_, failures, err := setup.InstallSelectedSkills(
+		resolver,
+		selectedSkills,
+		[]string{"codex"},
+		false,
+		setup.InstallModeCopy,
+	)
+	if err != nil || len(failures) != 0 {
+		t.Fatalf("install project skill: err=%v failures=%#v", err, failures)
+	}
+	supported, err := setup.SupportedAgents(resolver)
+	if err != nil {
+		t.Fatalf("list supported agents: %v", err)
+	}
+	selectedAgents, err := setup.SelectAgents(supported, []string{"codex"})
+	if err != nil {
+		t.Fatalf("select codex: %v", err)
+	}
+	state := newSetupCommandState()
+	report, err := state.buildDoctorReport(
+		resolver,
+		setup.EffectiveCatalog{Skills: selectedSkills},
+		supported,
+		selectedAgents,
+		selectedAgents,
+		true,
+		setup.InstallModeCopy,
+	)
+	if err != nil {
+		t.Fatalf("build global doctor report: %v", err)
+	}
+	if len(report.SkillTargets) != 1 {
+		t.Fatalf("unexpected global skill targets: %#v", report.SkillTargets)
+	}
+	target := report.SkillTargets[0]
+	if target.Scope != string(setup.InstallScopeGlobal) || target.State != string(setup.VerifyStateMissing) {
+		t.Fatalf("project install satisfied global doctor request: %#v", target)
 	}
 }

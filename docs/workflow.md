@@ -65,7 +65,14 @@ productize setup
 ```
 
 This lower-level command is useful for new repositories or when setup must be
-managed separately. `onboard existing` already performs project-scoped setup.
+managed separately. Interactive setup selects one agent and shows the exact
+directories before confirmation. Use repeated `--agent` flags for several
+targets or explicit `--all-agents` for every supported target. `onboard existing`
+uses the same selection contract and already performs project-scoped setup.
+
+To remove old Productize-managed agent directories without deleting drifted or
+user-owned content, run `productize setup cleanup --keep-agent <name> --dry-run`,
+then rerun with `--yes` after reviewing the plan.
 
 ---
 

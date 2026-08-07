@@ -89,6 +89,8 @@ Use the smallest entry point that owns the cadence:
   a concrete route plan with approval/edit options. Tactical skills are internal
   implementation details behind this route.
 - `/productize adopt`: existing repository onboarding. Run `productize onboard existing`, review generated `.productize/project/` coverage, then recommend the next workflow route. Use `productize init existing` only for an intentional knowledge-only refresh without setup or workspace registration.
+  - Select one agent target by default. Use repeated `--agent <name>` flags only when the user explicitly requests multiple targets, and reserve `--all-agents` for an explicit all-target install.
+  - If targeted setup reports an older Productize-managed target, preview `productize setup cleanup --keep-agent <name> --dry-run` and request approval before applying it. Cleanup must preserve drifted, unknown, and user-owned files.
 - `/productize-0-1`: new bet or new capability; closes at ship gate, pivot, pause, or kill.
 - `/productize-operate`: production deploy; continuous operating loop that does not close.
 - `/productize-grow`: stable product with activation evidence; closes when the growth target is hit or the strategy pivots.

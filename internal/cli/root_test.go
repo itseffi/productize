@@ -517,6 +517,45 @@ func TestExecHelpMatchesGolden(t *testing.T) {
 	}
 }
 
+func TestSetupAndOnboardingHelpMatchGoldens(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		args   []string
+		golden string
+	}{
+		{name: "setup", args: []string{"setup", "--help"}, golden: "setup_help.golden"},
+		{
+			name:   "setup cleanup",
+			args:   []string{"setup", "cleanup", "--help"},
+			golden: "setup_cleanup_help.golden",
+		},
+		{
+			name:   "onboard existing",
+			args:   []string{"onboard", "existing", "--help"},
+			golden: "onboard_existing_help.golden",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			output, err := executeRootCommand(tt.args...)
+			if err != nil {
+				t.Fatalf("execute help: %v", err)
+			}
+			goldenPath := mustCLITestDataPath(t, tt.golden)
+			want, err := os.ReadFile(goldenPath)
+			if err != nil {
+				t.Fatalf("read golden file %s: %v", goldenPath, err)
+			}
+			if output != string(want) {
+				t.Fatalf("help output mismatch\nwant:\n%s\n\ngot:\n%s", string(want), output)
+			}
+		})
+	}
+}
+
 func TestHiddenMCPServeCommandIsRegisteredButHidden(t *testing.T) {
 	t.Parallel()
 
@@ -590,6 +629,9 @@ func TestActiveDocsAndHelpFixturesOmitLegacyArtifactRoot(t *testing.T) {
 		mustCLIRepoRootPath(t, "README.md"),
 		mustCLITestDataPath(t, "exec_help.golden"),
 		mustCLITestDataPath(t, "tasks_run_help.golden"),
+		mustCLITestDataPath(t, "setup_help.golden"),
+		mustCLITestDataPath(t, "setup_cleanup_help.golden"),
+		mustCLITestDataPath(t, "onboard_existing_help.golden"),
 	}
 	for _, path := range paths {
 		body, err := os.ReadFile(path)

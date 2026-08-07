@@ -1,0 +1,38 @@
+Install Productize's full bundled skill catalog, any additional skills shipped by
+enabled extensions, and reusable agents in either the project or user scope selected during setup.
+
+Interactive setup selects one agent target. Use repeated --agent flags for multiple targets,
+or --all-agents to install into every supported target.
+
+Usage:
+  productize setup [flags]
+  productize setup [command]
+
+Examples:
+  productize setup
+  productize setup --list
+  productize setup --doctor --agent codex --format json
+  productize setup --agent codex --agent claude --skill create-prd --skill create-techspec --yes
+  productize setup --all-agents --yes
+  productize setup --core-only
+  productize setup --agent cursor --global --copy --yes
+
+Available Commands:
+  cleanup     Remove old Productize-managed agent skill installations safely
+
+Flags:
+  -a, --agent stringArray   Target one agent/editor name per occurrence
+      --all                 Deprecated: setup installs all skills by default; also skips prompts
+      --all-agents          Explicitly install to every supported agent/editor destination
+      --copy                Copy files instead of symlinking to agent directories
+      --core-only           Install only core workflow, lifecycle, and gate skills
+      --doctor              Inspect setup targets and drift without installing
+      --format string       Output format for --doctor: text or json (default "text")
+  -g, --global              Install to the user directory instead of the project
+  -h, --help                help for setup
+  -l, --list                List setup assets without installing
+      --no-tactical         Alias for --core-only
+  -s, --skill strings       Setup skill name to install (repeatable)
+  -y, --yes                 Skip confirmation prompts
+
+Use "productize setup [command] --help" for more information about a command.

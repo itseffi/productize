@@ -47,6 +47,7 @@ type onboardCommandOptions struct {
 	force        bool
 	yes          bool
 	format       string
+	interactive  bool
 }
 
 type onboardInventorySummary struct {
@@ -92,14 +93,16 @@ type onboardKnowledgeStep struct {
 }
 
 type onboardSetupStep struct {
-	Status               onboardStepStatus `json:"status"`
-	Scope                string            `json:"scope,omitempty"`
-	Mode                 string            `json:"mode,omitempty"`
-	SelectedAgents       []string          `json:"selected_agents"`
-	SkillTargets         int               `json:"skill_targets"`
-	ReusableAgentTargets int               `json:"reusable_agent_targets"`
-	Changes              int               `json:"changes"`
-	OverwriteTargets     []string          `json:"overwrite_targets"`
+	Status               onboardStepStatus     `json:"status"`
+	Scope                string                `json:"scope,omitempty"`
+	Mode                 string                `json:"mode,omitempty"`
+	SelectedAgents       []string              `json:"selected_agents"`
+	SkillTargets         int                   `json:"skill_targets"`
+	ReusableAgentTargets int                   `json:"reusable_agent_targets"`
+	Changes              int                   `json:"changes"`
+	OverwriteTargets     []string              `json:"overwrite_targets"`
+	DirectorySummary     setupDirectorySummary `json:"directory_summary"`
+	CleanupCommand       string                `json:"cleanup_command,omitempty"`
 }
 
 type onboardRegistrationStep struct {
@@ -196,7 +199,8 @@ func newOnboardExistingCommandWithState(state *onboardCommandState) *cobra.Comma
 		SilenceUsage: true,
 		Args:         cobra.MaximumNArgs(1),
 		Long: `Deterministically inspect an existing repository, generate Productize project
-knowledge, install Productize setup assets for selected agents, and register the workspace.`,
+knowledge, install Productize setup assets for one interactively selected agent (or explicit
+repeated --agent targets), and register the workspace.`,
 		Example: `  productize onboard existing
   productize onboard existing ../my-app --agent codex --yes
   productize onboard existing --all-agents --yes
@@ -205,8 +209,13 @@ knowledge, install Productize setup assets for selected agents, and register the
 		RunE: state.run,
 	}
 	flags := cmd.Flags()
-	flags.StringSliceVarP(&state.options.agentNames, "agent", "a", nil, "Target agent/editor name (repeatable)")
-	flags.BoolVar(&state.options.allAgents, "all-agents", false, "Install to every supported agent/editor destination")
+	flags.StringArrayVarP(&state.options.agentNames, "agent", "a", nil, "Target one agent/editor name per occurrence")
+	flags.BoolVar(
+		&state.options.allAgents,
+		"all-agents",
+		false,
+		"Explicitly install to every supported agent/editor destination",
+	)
 	flags.BoolVarP(&state.options.global, "global", "g", false, "Install setup assets in the user scope")
 	flags.BoolVar(&state.options.copy, "copy", false, "Copy setup assets instead of symlinking them")
 	flags.BoolVar(&state.options.coreOnly, "core-only", false, "Install only core Productize skills")
@@ -277,6 +286,7 @@ func onboardPreflightExitCode(err error) int {
 
 func (s *onboardCommandState) validate() error {
 	interactive := s.isInteractive != nil && s.isInteractive()
+	s.options.interactive = interactive
 	if err := s.validateFlagCombinations(); err != nil {
 		return err
 	}
@@ -284,11 +294,12 @@ func (s *onboardCommandState) validate() error {
 }
 
 func (s *onboardCommandState) validateFlagCombinations() error {
+	if err := validateAgentTargetFlags("--agent", s.options.agentNames, s.options.allAgents); err != nil {
+		return err
+	}
 	switch {
 	case s.options.coreOnly && s.options.noTactical:
 		return errors.New("use only one of --core-only or --no-tactical")
-	case s.options.allAgents && len(s.options.agentNames) > 0:
-		return errors.New("use only one of --agent or --all-agents")
 	case s.options.skipSetup && (len(s.options.agentNames) > 0 || s.options.allAgents):
 		return errors.New("--skip-setup cannot be combined with --agent or --all-agents")
 	case s.options.skipSetup && (s.options.global || s.options.copy || s.options.coreOnly || s.options.noTactical):
@@ -664,11 +675,19 @@ func reviewStatus(result *onboardResult) onboardStatus {
 
 func nextOnboardActions(result *onboardResult) []onboardNextAction {
 	if result.Status == onboardStatusReady && !result.DryRun {
-		return []onboardNextAction{{
+		actions := []onboardNextAction{{
 			Type:        "skill",
 			Command:     "/create-prd <feature>",
 			Description: "Create the first Productize PRD",
 		}}
+		if result.Setup.CleanupCommand != "" {
+			actions = append(actions, onboardNextAction{
+				Type:        "command",
+				Command:     result.Setup.CleanupCommand,
+				Description: "Optionally remove old Productize-managed agent targets",
+			})
+		}
+		return actions
 	}
 	if result.Status == onboardStatusReady {
 		return []onboardNextAction{{
@@ -707,6 +726,14 @@ func nextOnboardActions(result *onboardResult) []onboardNextAction {
 			}
 		}
 		actions = append(actions, action)
+	}
+	if !result.DryRun && result.Setup.CleanupCommand != "" &&
+		result.Setup.Status != onboardStepFailed && result.Setup.Status != onboardStepSkipped {
+		actions = append(actions, onboardNextAction{
+			Type:        "command",
+			Command:     result.Setup.CleanupCommand,
+			Description: "Optionally remove old Productize-managed agent targets",
+		})
 	}
 	sort.Slice(actions, func(i, j int) bool {
 		left := strings.Join(

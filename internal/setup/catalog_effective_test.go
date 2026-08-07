@@ -2,6 +2,7 @@ package setup
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -129,4 +130,33 @@ func TestInstallSelectedSkillsCopiesBundledAndExtensionSkills(t *testing.T) {
 	assertFileExists(t, filepath.Join(projectDir, ".agents", "skills", "productize", "SKILL.md"))
 	assertFileExists(t, filepath.Join(projectDir, ".agents", "skills", "idea-pack", "SKILL.md"))
 	assertFileExists(t, filepath.Join(projectDir, ".agents", "skills", "idea-pack", "references", "notes.md"))
+}
+
+func TestPreviewSelectedSkillsDeduplicatesSharedPhysicalTargets(t *testing.T) {
+	t.Parallel()
+
+	bundle := newTestBundle(t, map[string]string{
+		"productize/SKILL.md": "---\nname: productize\ndescription: Core workflow\n---\n",
+	})
+	skills, err := ListSkills(bundle)
+	if err != nil {
+		t.Fatalf("list bundled skills: %v", err)
+	}
+
+	items, err := PreviewSelectedSkills(
+		ResolverOptions{CWD: t.TempDir(), HomeDir: t.TempDir()},
+		skills,
+		[]string{"codex", "opencode"},
+		false,
+		InstallModeCopy,
+	)
+	if err != nil {
+		t.Fatalf("preview selected skills: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("expected one physical target, got %#v", items)
+	}
+	if got := strings.Join(items[0].AgentNames, ","); got != "codex,opencode" {
+		t.Fatalf("shared target agents = %q, want codex,opencode", got)
+	}
 }

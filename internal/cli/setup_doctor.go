@@ -30,16 +30,17 @@ type setupDoctorAgent struct {
 }
 
 type setupDoctorSkillTarget struct {
-	Name          string `json:"name"`
-	Origin        string `json:"origin"`
-	Agent         string `json:"agent"`
-	AgentName     string `json:"agent_name"`
-	Scope         string `json:"scope"`
-	Mode          string `json:"mode"`
-	State         string `json:"state"`
-	TargetPath    string `json:"target_path"`
-	CanonicalPath string `json:"canonical_path,omitempty"`
-	WillOverwrite bool   `json:"will_overwrite"`
+	Name          string   `json:"name"`
+	Origin        string   `json:"origin"`
+	Agent         string   `json:"agent"`
+	AgentName     string   `json:"agent_name"`
+	AgentNames    []string `json:"agent_names"`
+	Scope         string   `json:"scope"`
+	Mode          string   `json:"mode"`
+	State         string   `json:"state"`
+	TargetPath    string   `json:"target_path"`
+	CanonicalPath string   `json:"canonical_path,omitempty"`
+	WillOverwrite bool     `json:"will_overwrite"`
 }
 
 type setupDoctorReusableAgent struct {
@@ -278,6 +279,7 @@ func setupDoctorSkillStatuses(
 				ResolverOptions: resolver,
 				AgentName:       agentName,
 				SkillNames:      bundledNames,
+				ScopeHint:       scope,
 			})
 			if err != nil {
 				return nil, err
@@ -350,6 +352,7 @@ func mergeSetupDoctorSkillTargets(
 			Origin:        string(preview.Skill.Origin),
 			Agent:         preview.Agent.DisplayName,
 			AgentName:     preview.Agent.Name,
+			AgentNames:    append([]string(nil), preview.AgentNames...),
 			Scope:         status.scope,
 			Mode:          status.mode,
 			State:         status.state,

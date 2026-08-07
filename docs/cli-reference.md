@@ -18,8 +18,8 @@ not invoke an AI model.
 
 | Flag | Default | Description |
 | ---- | ------- | ----------- |
-| `--agent`, `-a` | | Target agent/editor name; repeatable |
-| `--all-agents` | `false` | Install into every supported agent/editor destination |
+| `--agent`, `-a` | | Target one agent/editor name per occurrence; repeat the flag for several |
+| `--all-agents` | `false` | Explicitly install into every supported agent/editor destination |
 | `--global`, `-g` | `false` | Install skills in user scope instead of project scope |
 | `--copy` | `false` | Copy installed assets instead of symlinking |
 | `--core-only` | `false` | Install only core workflow skills |
@@ -37,6 +37,11 @@ Results use `ready`, `needs_review`, or `blocked`. JSON output is versioned and
 includes root-resolution evidence, inventory coverage, per-step results,
 structured diagnostics, and exact next actions. Use `productize init existing`
 when only the generated knowledge needs to be refreshed.
+
+Interactive onboarding selects one agent. `--agent` and `--all-agents` are
+mutually exclusive, and comma-separated agent lists are rejected. The combined
+plan and JSON `setup.directory_summary` report the exact unique agent skill
+directories and shared `.productize` metadata before application.
 
 JSON uses `schema_version: 1` with `workspace_root`, `root_resolution`,
 `inventory`, `knowledge`, `setup`, `workspace_registration`, `diagnostics`, and
@@ -86,7 +91,7 @@ productize setup [flags]
 
 | Flag | Default | Description |
 | ---- | ------- | ----------- |
-| `--agent`, `-a` | | Target agent name, repeatable |
+| `--agent`, `-a` | | Target one agent name per occurrence; repeat for several |
 | `--skill`, `-s` | | Skill name to install, repeatable |
 | `--global`, `-g` | `false` | Install to user directory instead of project |
 | `--copy` | `false` | Copy files instead of symlinking |
@@ -96,7 +101,7 @@ productize setup [flags]
 | `--yes`, `-y` | `false` | Skip confirmation prompts |
 | `--core-only` | `false` | Install only core workflow, lifecycle, and gate skills |
 | `--no-tactical` | `false` | Alias for `--core-only` |
-| `--all-agents` | `false` | Install to every supported agent/editor destination |
+| `--all-agents` | `false` | Explicitly install to every supported agent/editor destination |
 | `--all` | `false` | Deprecated: setup installs all skills by default; also skips prompts |
 
 Non-interactive installs require an explicit target:
@@ -107,9 +112,45 @@ productize setup --all-agents --yes
 productize setup --doctor --agent opencode --format json
 ```
 
+Interactive setup uses a single-choice prompt. Exactly one detected agent is
+preselected; if several or none are detected, a choice is required with no
+default. `--agent` accepts one name per occurrence, cannot be combined with
+`--all-agents`, and never creates another agent's skill directory. OpenCode and
+Codex intentionally share `.agents/skills`; Claude Code uses `.claude/skills`.
+The confirmation summary lists every unique directory, overwrite count, install
+mode, skill count, and affected reusable-agent count.
+
 Use `--doctor` to see the detected agents, selected targets, install paths,
 catalog path, stale or missing assets, and extension conflicts before changing
 anything.
+
+## `productize setup cleanup`
+
+Remove old Productize-managed skill installations without touching the retained
+agent targets or shared `.productize` project state.
+
+```bash
+productize setup cleanup --keep-agent opencode --dry-run
+productize setup cleanup --keep-agent opencode --yes
+productize setup cleanup --keep-agent codex --keep-agent claude-code --yes
+```
+
+| Flag | Default | Description |
+| ---- | ------- | ----------- |
+| `--keep-agent` | | Desired agent target to retain; repeatable |
+| `--global`, `-g` | `false` | Clean user-scoped instead of project-scoped targets |
+| `--dry-run` | `false` | Preview without filesystem mutations |
+| `--yes`, `-y` | `false` | Skip the one cleanup confirmation |
+| `--format` | `text` | Stable output format: `text` or `json` |
+
+Cleanup uses setup ownership metadata when available. Legacy paths are removable
+only when they are Productize symlinks to the expected canonical skill path or
+byte-identical copies of the current effective skill source. Drifted, unknown,
+and user-owned content is preserved and reported as `needs_review`. Cleanup never
+removes `.productize/agents`, the setup catalog, project knowledge, or workflows.
+JSON uses `schema_version: 1`; exit codes are `0` for clean/unchanged/feasible
+dry-run, `1` for invalid selection, cancellation, or review items, and `2` for
+filesystem or output failure.
 
 ## `productize upgrade`
 
